@@ -4,13 +4,13 @@ PY ?= python3
 DEBS ?=
 
 # 出包镜像（闸 2 用它跑双向对账）
-IMAGE ?= /home/<user>/src/k72/dist/out/ubuntu-24.04-gnome-dby-clean-v6.tar.zst
+IMAGE ?= $(HOME)/src/k72/dist/out/ubuntu-24.04-gnome-dby-clean.tar.zst
 
 # 已经解好的 tar -t 清单（省一次 30 秒的解压）
 LISTING ?=
 
 # 内核补丁树根目录（build-board-dtb.py 所在那棵树；它的 dts/ 是指向本仓库的软链）
-KERNEL_MAIN ?= /home/<user>/src/dby-w09-kernel-main
+KERNEL_MAIN ?= $(HOME)/src/dby-w09-kernel-main
 
 .PHONY: all gen check coverage probes clean help preflight check-dts link-dts sums-dts \
         gate2 gate2-report residue check-changelog
