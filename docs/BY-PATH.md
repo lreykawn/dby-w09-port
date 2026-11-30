@@ -309,7 +309,7 @@
 |:--|:--|
 | [`F101`](features/F101.md) | dts: mdss_dsi0 / mdss_dsi0_phy / mdss_dsi0_out（compatible = huawei,dby-w09-nt36523） |
 | [`F101`](features/F101.md) | kernel: drivers/gpu/drm/panel/panel-novatek-nt36523.c |
-| [`F101`](features/F101.md) | private: dby-w09-panel-data.h（面板命令表，未入版本控制前必须单独保管） |
+| [`F101`](features/F101.md) | kernel: panel-novatek-nt36523.c 内联四套 DDIC 变体表，按 project id 识别 |
 | [`F102`](features/F102.md) | dts: &i2c11 下 richtek,rt8555 节点（GPIO 10 门控） |
 | [`F102`](features/F102.md) | kernel: drivers/video/backlight/rt8555_bl.c（159 行） |
 | [`F103`](features/F103.md) | dts: &spi14 touchscreen@0（8 MHz，IRQ tlmm 39，reset tlmm 98 ACTIVE_HIGH） |

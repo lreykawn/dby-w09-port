@@ -94,18 +94,18 @@ status = "active"
 layer = ["kernel", "dts"]
 paths = [
   "kernel: drivers/gpu/drm/panel/panel-novatek-nt36523.c",
+  "kernel: panel-novatek-nt36523.c 内联四套 DDIC 变体表，按 project id 识别",
   "dts: mdss_dsi0 / mdss_dsi0_phy / mdss_dsi0_out（compatible = huawei,dby-w09-nt36523）",
-  "private: dby-w09-panel-data.h（面板命令表，未入版本控制前必须单独保管）",
 ]
 units = []
-mechanism = "panel 驱动按 DSI0 时序点亮；三档刷新率由 DRM 枚举为三个 mode，切换走一次 KMS commit，不改时钟树。"
-usage = "系统设置 → 显示 → 刷新率；或 kscreen-doctor -o 查看当前 mode。"
+mechanism = "panel 驱动按 DSI0 时序点亮；四块变体屏的命令表内联在驱动里，probe 时按 project id 识别；三档刷新率由 DRM 枚举为三个 mode，切换走一次 KMS commit，不改时钟树。"
+usage = "系统设置 → 显示 → 刷新率；或 kscreen-doctor -o 查看当前 mode。识别猜错导致黑屏时用内核命令行 dby_panel=<变体名> 强制指定。"
 verify = "modetest -M msm_drm -c 应列出 3 个 mode；cat /sys/class/drm/card0-DSI-1/modes。"
 pitfalls = [
-  "面板为 290_20d 华星，时序与 gamma 全在 panel-data.h，缺失时面板不亮且无报错。",
+  "四块变体（110_20d / 110_a09 / 190_20d / 290_20d）命令表互不通用，发错一套是黑屏。两轮识别都失败时退到 290_20d。",
   "dsi0 / dsi1 / phy 任一时序错误会导致黑屏但系统仍运行，串口仍有日志。",
 ]
-evidence = "commit 3cefc60（0001–0015 的 panel 部分，+681 行）；dts 面板节点 reg=<0> reset-gpios=<&tlmm 38 ACTIVE_LOW>"
+evidence = "commit 3cefc60（0001–0015 的 panel 部分，+681 行）；变体识别见 dby-w09-kernel 的补丁 0131；dts 面板节点 reg=<0> reset-gpios=<&tlmm 38 ACTIVE_LOW>"
 ```
 
 `verify` 是硬性要求：必须在故障环境中返回失败。恒为真的检查不具备验证作用。因此 `verify` 不得写成「检查服务是否 active」。2026-11 出现过一次 86 项自检全部通过、手写笔无响应的问题，原因是 `bluetoothd -P input` 使 HID 服务不存在，而服务本身状态为 active。

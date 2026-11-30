@@ -168,7 +168,7 @@ pitfalls = [
   "**0040（ICE）必须留**：板级 dts 里 `&ice { status=\"okay\" }` 是启用的，缺了它 dtb 构建直接 `Label or path ice not found`。它虽然标着 LOCAL ONLY / do not publish，但那是针对**对外发布**，不是针对本机重建配方。6bd49da（ICE 密钥配置探测实验 1，negative result）才是可选实验，未收进补丁集。",
   "**`dist/patches/` 那 4 个补丁与 apply-72.py 已过时**：改动现在完整存在于 0021/0024/0025/0027。旧 rebuild.sh 在打完全套之后再打一遍，会 `Reversed (or previously applied) patch detected`，`set -eu` 下脚本直接死在第 5.5 步。",
   "**rebuild.sh 不再 rm -rf 内核树**：旧版第 1 步删掉 linux-7.2.10，连带删掉 21 个提交的历史 —— 那是「补丁集该长什么样」的唯一现场证据。现在用 `git worktree add` 到 .rebuild-tree。",
-  "私有输入不在补丁里：dby-w09-panel-data.h 与 dby-memory-private.dtsi 按机器/面板个体生成，缺前者面板不亮，缺后者起不来。",
+  "私有输入不在补丁里：dby-memory-private.dtsi 按机器个体生成，缺了起不来。面板命令表已内联进 panel-novatek-nt36523.c，不再是构建输入。",
   "**配置也是构建输入，而且此前那份不是出货用的那份**（2026-11-27 查实）：`config/dby-w09.config` 与出货内核里内嵌的 IKCONFIG 差 645 行（缺 CONFIG_ZRAM/ZSMALLOC=m、NETFILTER 一组、CFS_BANDWIDTH 等），按旧配置重建出的 Image 是 43.5 MiB，而出货内核是 53.2 MiB —— 源码树一模一样，产物却不是同一个。已用 `scripts/extract-ikconfig` 从出货 Image 里抽出真配置回写，旧文件留 `dby-w09.config.bak-20261127`。",
   "同理，`rebuild.sh` 原来给 make 传了 `LOCALVERSION=`，把配置里的 `CONFIG_LOCALVERSION=\"-dby-w09\"` 冲成空，版本串变成 `7.2.10-g261152cae724-dirty`。已删。**构建命令行上的覆盖项会让「配置里写的」失效**，查版本串不对先看这里。",
   "**「Image 是否等于 2b25bebe」不是复现判据，而且永远不可能相等**（2026-11-27 花了一轮才查清）。2b25bebe 是 2026-11-24 01:38 从 `6e7f5ae` 编的（版本串里 `#101` 为证），而 26dec8a 是 `6e7f5ae` 的**后代**，中间隔着 3 个触摸提交（c35f4b5/a2edade/978673f）与 ICE/FBE/f2fs vendor 那 1341 行。实测差 73,728 字节，分布可用零填充边界切成两段：`.text` +4 KiB（触摸三改）、`.rodata` +64 KiB（`vendor layout: SIT block count mismatch`、`DBYIV2`/`DBYKEY2`/`DBYLRBP`/`DBYSW4`、fscrypto vendor keysetup 这些字符串）。**配置不是差异来源**：两个 Image 抽出的 IKCONFIG 都是 12,192 行、零差异。可复现的只有三件 —— 配置、补丁集（git tree 对象）、板级 dtb。",
