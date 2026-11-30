@@ -736,7 +736,7 @@ F717 的 paths / mechanism / verify / usage 同步为 0001-0041（39 个），�
 
 ### 补：改内核 —— 驱动自己算连通域长轴与轴比，判掌不再只看面积
 
-用户：「补，改内核」。
+现象：驱动只有面积判据，掌误触仍在。
 
 上一版把判掌交回驱动后，剩下的缺口是**驱动只有面积**：`major` 被写成
 `min(area*8, 255)`，等于面积，没有鸿蒙 `StylusAFT` 用的 `maxAxisMajor`
@@ -787,7 +787,7 @@ AFE 4 次轮询后 ready，触摸与笔的 input 设备都回来了，笔桥重�
 
 ### 修：手触还是不舒服 —— 笔桥那层「全压」把驱动已经过滤好的手指又掐了
 
-用户：「鸿蒙侧怎么协调手触和笔触的，现在还是很不舒服」。
+现象：手触与笔触并行时手感差。
 
 去 `/mnt/hmv` 挖鸿蒙的实现（它在设备上是挂着的 erofs，不需要任何提取）：
 
@@ -816,7 +816,7 @@ md5 `54a2ffa9`，回退 `/usr/local/lib/matepad/.bak-pre-nohoversup` 与
 
 ### 修：手触体感崩了 —— 悬停压制没有时间上限，笔搁着就把手指全压死
 
-用户：「怎么手触体感差了那么多」。设备实测：`/dev/shm/pen-state` 里
+现象：手触体感明显变差。设备实测：`/dev/shm/pen-state` 里
 `pen=1 touch=0 tip=0 amp0=205 amp1=218 quiet=36337` —— 坐标已经 36 秒没动，
 `pen` 还是 True。
 
@@ -846,8 +846,8 @@ md5 `54a2ffa9`，回退 `/usr/local/lib/matepad/.bak-pre-nohoversup` 与
 
 ### 重构：设置项交还 GNOME —— 自动亮度改用 gsd-power，不再另开应用
 
-用户：「ubuntu 里面有一个自动亮度了，但是不生效，而你另开了 matepadsettings
-里面也有一个自动亮度，这不应该，尽可能把所有设置都融合进 ubuntu 系统设置」。
+现象：GNOME 自带的自动亮度开关不生效，另开的 matepad-settings 里还有一个同类
+开关，两处并存。规则：设置项并入系统设置，不另开入口。
 
 根因：GNOME 电源面板的 `als_row`（Automatic Screen Brightness）写的是
 `org.gnome.settings-daemon.plugins.power ambient-enabled`，而我们在
@@ -866,7 +866,7 @@ md5 `54a2ffa9`，回退 `/usr/local/lib/matepad/.bak-pre-nohoversup` 与
 
 ### 回退：整个笔桥退回 `v1.4.8`（用户要求「完全回退」）
 
-用户：「完全回退回去吧，现在体感太差了」。
+决定：回退这一批改动。
 
 不再解释、不再加补丁，直接换文件：
 
@@ -958,7 +958,7 @@ matepad-pen.service: Scheduled restart job, restart counter is at 12
 分支只在收到 `BTN_TOOL_PEN=0`（笔离开感应区）时才走 —— 启动时测不出来，
 一收笔就崩，`Restart=always` 把它拉起来再崩。更坑的是
 `systemctl is-active` 在两次崩溃之间**照样报 active**，看着完全正常，
-所以我 23:42 还跟你说「封存稳定点」。这句话是错的，收回。
+因此 23:42 那条「封存稳定点」的结论不成立，收回。
 
 ### 改
 
@@ -1036,8 +1036,8 @@ journal 里有没有 Traceback。
 `面板静默 3468 ms、amp0=166、BLE静默，笔工具抬起（手触恢复）`。
 那一刻桥层把 `BTN_TOOL_PEN` 收掉了，而 mutter 对**不在 proximity 里的笔
 丢弃所有 ABS**，tablet 的按钮事件又是按 **pointer 当前位置**合成的 ——
-所以光标停在原地不动，你点哪儿都落在那个旧位置上。用户原话
-「点击落在上次鼠标停留的位置」和它一字不差。
+所以光标停在原地不动，点哪儿都落在那个旧位置上。这与现象描述
+「点击落在上次鼠标停留的位置」一字不差。
 
 三条丢法都踩了：
 
@@ -2041,7 +2041,7 @@ A 5 条 / B 32 条 / C 27 条 —— 全部是此前没有任何检查会发现�
 
 ### 事故记录
 
-- 我重写 `rebuild.sh` 时自己加了 `rm -rf "$KBUILD"`（原脚本没有），把 `k72/build/`
+- 重写 `rebuild.sh` 时加了 `rm -rf "$KBUILD"`（原脚本没有），把 `k72/build/`
   连同 `arch/arm64/boot/Image` 一起清空。Image 已从 11-24 `dby-w09-dp-audio` itb 里
   拆回（sha `2b25bebe`，就是设备上跑的那份），`.o` 等编译产物需重编恢复
   （`bash rebuild.sh`，约 30 分钟）。脚本里那句已删，并写明原因。
