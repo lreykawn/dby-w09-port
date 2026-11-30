@@ -1,0 +1,36 @@
+name: check
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 校验 catalog
+        run: python3 tools/gen.py --check
+      - name: 生成物是否与 catalog 同步
+        run: |
+          python3 tools/gen.py
+          if ! git diff --quiet; then
+            echo "::error::生成物与 catalog 不同步，请在本地跑 make gen 后提交"
+            git diff --stat
+            exit 1
+          fi
+      - name: 不许出现二进制与密钥
+        run: |
+          if git ls-files | grep -E '\.(deb|img|itb|dtb|bin|zst|xz)$'; then
+            echo "::error::仓库里不许有二进制/镜像/密钥"
+            exit 1
+          fi
+          if git ls-files | grep -E 'dby-fscrypt\.keys|ssh_host_.*_key'; then
+            echo "::error::发现密钥文件"
+            exit 1
+          fi

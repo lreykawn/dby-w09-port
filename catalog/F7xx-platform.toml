@@ -1,0 +1,207 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# F7xx · 桌面平台与外观（第二批登记）
+
+[[feature]]
+id = "F711"
+name = "桌面会话注入"
+group = "F7"
+owner = "A"
+status = "active"
+layer = ["config", "userspace"]
+paths = [
+  "etc/sddm.conf.d/matepad.conf",
+  "usr/local/bin/kwin_wayland",
+  "etc/systemd/system/oem-config.service.d/matepad.conf",
+  "etc/xdg/mimeapps.list",
+  "etc/systemd/user/plasma-plasmashell.service.d/10-matepad-session.conf",
+]
+units = []
+mechanism = "SDDM 自动登录到固定会话；kwin_wayland 是个 wrapper（设置 KWin 的启动环境与参数后再 exec 真正的 kwin_wayland）；plasmashell 的 drop-in 保证它等到输出就绪再起。"
+usage = "自动。想换自动登录用户改 sddm.conf.d/matepad.conf。"
+verify = "登录后 echo $XDG_SESSION_TYPE 是 wayland；ps 里 kwin_wayland 的父进程是 wrapper 脚本。"
+pitfalls = [
+  "wrapper 被 dpkg 覆盖成真正的二进制 = KWin 启动参数丢失，表现为触屏手势/分数缩放异常。",
+  "plasmashell 先于输出就绪启动会白屏，靠 drop-in 的 After 兜住。",
+]
+evidence = "底座包（D 档）+ 我们加 drop-in"
+
+[[feature]]
+id = "F712"
+name = "外接屏亮度（DDC/CI）"
+group = "F7"
+owner = "D"
+status = "active"
+layer = ["udev"]
+paths = ["etc/udev/rules.d/60-matepad-ddc.rules"]
+units = []
+mechanism = "给外接显示器挂 i2c-dev 权限，让桌面能通过 DDC/CI 调亮度与对比度。"
+usage = "系统设置 → 显示 → 外接屏亮度。"
+verify = "ddcutil detect 能识别显示器；ddcutil setvcp 10 50 有效。"
+pitfalls = ["DDC 写入失败常被桌面静默忽略，只能靠 ddcutil 直接验。"]
+evidence = "底座包（D 档）"
+
+[[feature]]
+id = "F713"
+name = "品牌与图标"
+group = "F7"
+owner = "A"
+status = "active"
+layer = ["assets"]
+paths = [
+  "usr/share/icons/hicolor",
+  "usr/share/icons/hicolor/scalable/apps/w09-linux.svg",
+  "usr/share/applications/matepad-autorotate.desktop",
+  "usr/share/applications/matepad-camera.desktop",
+  "usr/share/applications/com.github.maliit.keyboard.desktop",
+  "usr/share/applications/matepad-maliit-keyboard.desktop",
+  "usr/share/icons/hicolor/scalable/apps/maliit-keyboard.svg",
+  "usr/share/icons/hicolor/scalable/apps/com.github.maliit.keyboard.svg",
+  "usr/share/icons/hicolor/scalable/devices/input-keyboard-virtual.svg",
+]
+units = []
+mechanism = "发行版身份：应用图标集、桌面入口、键盘图标替换（把 Breeze 里丑的虚拟键盘图标换掉）。"
+usage = "自动，随包安装。"
+verify = "gtk-update-icon-cache 后开始菜单里图标正常，无缺图。"
+pitfalls = [
+  "这是**唯一**允许改版发行版品牌的地方；`os-release` / LOGO 的品牌改动还没做（见 ARCHITECTURE 欠账）。",
+  "图标替换走 overrides/（F619），不是直接改 Breeze 原文件。",
+]
+evidence = "自研；dist/branding/"
+
+[[feature]]
+id = "F714"
+name = "显示与亮度控制工具"
+group = "F7"
+owner = "A"
+status = "active"
+layer = ["userspace"]
+paths = ["usr/local/bin/matepad-display", "etc/skel/.local/share/kscreen/control/outputs/b5350822fc24a835e633b5bf90f2b56d"]
+units = []
+mechanism = "命令行调分辨率/缩放/亮度，给脚本与排障用；亮度最终写的是 F102 的 backlight 节点。"
+usage = "matepad-display list|set 切换外接屏与内屏；亮度是 matepad-brightness 60（在 sbin 下，归 F405 登记，别在 bin 下找）。"
+verify = "matepad-brightness 60 后 /sys/class/backlight/*/brightness 变化。"
+pitfalls = [
+  "它和 F405 自动亮度是同一个节点的两个写者 —— 手动调完若被自动亮度立刻改回，不是 bug 是争用（D2）。",
+]
+evidence = "自研 / 底座"
+
+[[feature]]
+id = "F715"
+name = "板级设备树（构建输入本体）"
+group = "F7"
+owner = "B"
+status = "active"
+layer = ["dts"]
+paths = [
+  "dts: sm8250-huawei-dby-w09.dts（69,448 B · sha256 f48f3ffb1fa3 · 2,005 行 · 展开后 1,094 节点）",
+  "dts: dby-w09-dp.dtsi（DP 那半边，见 F307）",
+  "dts: upstream-sha256.json（32 个上游 include 的 sha256，构建期逐个校验）",
+  "dts: NOTICE / provenance.md（上游版权声明汇编与来源比对记录）",
+  "dts: legacy/dby-w09-usbdp.dtsi（已废弃旧 DP 方案，只作留存，见 F912）",
+  "dts: 构建链 tools/build-board-dtb.py → cpp → dtc → dby-w09.dtb",
+]
+units = []
+mechanism = "整机硬件描述的唯一源码：SM8250/PM8150 上游 include（32 个，由 upstream-sha256.json 校验 sha256）+ 我们的板级节点（屏幕、触摸、霍尔/合盖、振动、稳压器、UFS、USB、WiFi/BT 的 uart6、四路麦与声卡、DP）。构建时 cpp 把 include 展开，dtc 出 dby-w09.dtb，再打进 FIT。私有输入 dby-memory-private.dtsi（内存与保留区）不随仓库，按机器从原厂运行时 FDT 生成。DP 那部分拆在 dby-w09-dp.dtsi，由本文件 include（功能见 F307）。**物理上只有一份**：构建树的 dts/ 是指向本仓库 dts/ 的相对软链，构建脚本一行没改（它校验的是叶子文件不是软链）。"
+usage = "改任何引脚/稳压器/传感器/声卡拓扑只能改仓库 dts/ 下的文件（构建树那个目录就是它的软链，改一处即改两处）。改完 `make sums-dts` 重算校验和，再构建 dtb、重做 FIT，否则设备上跑的还是旧树。新机器上先 `make link-dts` 建软链。"
+verify = "① `make check-dts` 四项全 OK（软链指向本仓库 / SHA256SUMS 自校验 / 未 include dp-links / 无私有内存布局混入）；② 空目录构建后 cpp.stderr 为空、dtc 报 0 error / 36 条既有风格警告、节点数 1,094；③ 反编译 dtb 确认 `model = \"DBY-W09\"`、`&q6asmdai` 有 dai@0/1/2、`displayport-dai-link` 与 redriver/fsa4480 都在。"
+pitfalls = [
+  "**这份文件曾经根本不在版本控制里**：build-board-dtb.py 写死读 dby-w09-kernel-main/dts/（无 git），而 git 收的是 build 输出目录里被手改过的副本，两份差 69 行 —— 差的正好是 DP。那时重跑一次构建，USB-C 出图与 DP 音频会静默消失，dtc 不报错。2026-11-27 第一代修法「两份 + 逐字节闸」，第二代（同日）改为单份软链，漂移在结构上不再可能。",
+  "软链是**相对**的（../dby-w09-port/dts）：仓库与构建树是兄弟目录，整体搬移仍有效。用绝对路径一搬就断。",
+  "断链不会静默：脚本读不到文件直接抛错。判据 `ls -l dby-w09-kernel-main/dts` 应显示箭头指向 ../dby-w09-port/dts；若是真实目录，说明有人又造了第二份，make check-dts 会 FAIL。",
+  "同一事件第二层：build-board-dtb.py 原先只往输出目录拷 board.dts 和 dby-memory-private.dtsi，**不拷 dby-w09-dp.dtsi**。所以就算源对了，空目录构建时 cpp 也会直接报找不到 include。已改为显式白名单复制（不用 glob，防止把 dp-links 带进来）。",
+  "upstream-sha256.json 只校验上游 include，**不校验本文件自己** —— 改坏了没有任何东西会报警，只能靠 dts/SHA256SUMS + make check-dts 与真机探针。",
+  "dby-memory-private.dtsi 是所有者私有输入，换机器或换固件版本必须用 tools/extract-memory-layout.py 重新生成（工具带布局指纹检查，不匹配会拒绝）。它**不许**出现在 dts/ 里，check-dts 会拦。",
+  "&sound 的 model = \"DBY-W09\" 是 ALSA 查 UCM 的键：改成别的名字后 conf.d/sm8250/DBY-W09.conf 永远命中不了，表现为音频全哑且零报错（F203、F903）。",
+  "节点顺序有意义：&q6asmdai 的 dai@N 按**位置**编号前端 PCM，插错位置所有 PCM 重排，UCM 整套失效（F307）。",
+  "别把 dby-w09-dp-links.dtsi include 进来：那两条反向边会在 mdss_dp 周围成环，内屏开机约 20 秒后黑掉而系统还活着（F913、2026-11-23 实测）。",
+]
+evidence = "dts/provenance.md（来源与离线比对）；2026-11-27 空目录重跑构建 + 与 11-23 DP dtb 逐节点结构比对（唯一实质差异是后者多了 phy→mdss_dp 反向边）；合并为单份后再跑一次，产物 dtb 与合并前**逐字节相同**（sha256 5a9b55eb263d…），1,094 节点、0 error / 36 警告；check-dts 的五种坏状态（真实目录 / 软链指错 / 缺目录 / 校验和不符 / include dp-links）逐个验过均 FAIL"
+
+[[feature]]
+id = "F716"
+name = "dtb 产物溯源与部署闸"
+group = "F7"
+owner = "A"
+status = "active"
+layer = ["script", "package"]
+paths = [
+  "script: k72/dist/pkg/check-dtb-current.sh（产物闸，deploy.sh 前置调用）",
+  "script: k72/dist/deploy.sh（加 --force-stale-dtb 覆盖口，默认拒绝）",
+  "artifact: private/dtb-current/dby-w09.dtb + build-info.json（待部署产物与源指纹）",
+]
+units = []
+mechanism = "build-board-dtb.py 在产物目录里写 build-info.json，记下 dtb_sha256、board_sha256、private_includes 各自的 sha256。部署前 check-dtb-current.sh 三查：① 产物有 build-info；② dtb 文件 sha 与 build-info 的 dtb_sha256 相符；③ build-info 的 board_sha256 等于当前 dts 主文件的 sha。再加一条结构抽查：源 include 了 dp.dtsi 时产物必须含 displayport-dai-link。任一不过即拒绝部署，要硬上必须显式 --force-stale-dtb。"
+usage = "改完 dts 后：build-board-dtb.py 出新 dtb → 把 dby-w09.dtb 与 build-info.json **一起**拷进 private/dtb-current/ → bash dist/deploy.sh（它会自动跑闸）。只想查不部署：bash dist/pkg/check-dtb-current.sh。"
+verify = "`bash dist/pkg/check-dtb-current.sh` 三条 OK + 「产物可追溯到当前源」；坏状态三种都验过会 FAIL：拿旧 dtb 配新 info、源改了没重做 dtb、缺 build-info。"
+pitfalls = [
+  "**这是「改了源但部署旧产物」的活口，2026-11-27 实测存在**：private/dtb-current/dby-w09.dtb 是 11-20 的产物（1,074 节点，redriver/fsa4480/mm3-dai-link/mdss_dp 全 0 = 完全没有 DP），而当前源码构建是 1,094 节点、DP 齐全。deploy.sh 默认就取这个文件。",
+  "deploy.sh 原来的 md5 校验只能证明「字节能从主机搬到卡上」，证明不了「搬的是新的」。字节对、版本错，一样过。",
+  "同一时期 verify/pkg/kernel/dby-w09.itb（11-25）里的 fdt 也是无 DP 的 1,087 节点版本 —— 与 11-24 01:53 那个 dby-w09-dp-audio itb（fdt sha 5a9b55eb，就是当前源码构建出来的那份）不是同一次产物。工作区里同时存在两代 itb，靠文件名分辨，没有任何自动化。",
+  "拷 dtb 时忘了拷 build-info.json = 产物无法追溯，闸会直接拒绝。这是刻意的：宁可拦住，也不允许「看起来能部署」。",
+  "闸只证明「产物对应这份源」，不证明「这份源是对的」。源对不对靠 check-dts、构建日志与真机探针。",
+]
+evidence = "2026-11-27 实测：dtb-current 1,074 节点无 DP vs 当前构建 1,094 节点含 DP；dby-w09-dp-audio-2026-11-24.itb 的 fdt sha 5a9b55eb263d 与当天构建逐字节相同；check-dtb-current.sh 三种坏状态均 FAIL 退出 1"
+
+[[feature]]
+id = "F717"
+name = "内核补丁集（38 个，可从 pristine 重建）"
+group = "F7"
+owner = "A"
+status = "active"
+layer = ["kernel", "patch"]
+paths = [
+  "kernel: dby-w09-kernel-main/patches/0001-0041（39 个补丁）",
+  "kernel: dby-w09-kernel-main/patches/superseded/（旧 0016/0017，只作历史，不要打）",
+  "kernel: dby-w09-kernel-main/patches/README.md（分区、来源、为什么空两号）",
+  "script: k72/dist/patches/verify-repro.sh（15 秒验证：pristine + 39 补丁 == 5136c7e 的 tree）",
+  "script: k72/rebuild.sh（在 worktree 里打补丁、编 Image、出 dtb）",
+  "script: tools/card-fingerprint.py（从设备卡上的 itb 拆 kernel/fdt 报 sha：问「设备到底在跑什么」时唯一可信的判据）",
+]
+units = []
+mechanism = "从 Linux 7.2.10 pristine 出发，按序号打 39 个补丁得到 5136c7e 那棵树（= 26dec8a + 形状判掌）—— 注意这是**设备上板级 dtb 的来源**，不是**设备上跑的 Image 的来源**（后者是 6e7f5ae，早一段，见 pitfalls）：0001-0015 是上游 youzjuzi 的 15 个（面板/DSI/ath11k/adc/ASoC TDM/reboot-mode），0016-0017 空号（旧的部分导出已移入 superseded），0018-0027 是十个自研功能提交（触摸 2653 行、充电 3117 行、背光、psci、CMDLINE_EXTEND、四路麦+DP 音频、摄像头、venus、PCIe、glink），0028-0033 是上游 0016-0021 六个原始补丁，0034-0039 是设备上跑出来之后的六个触摸/充电修正，0040 是 ICE（UFS 内联加密，22 文件 1341 行），0041 是形状判掌（连通域二阶矩算长轴与轴比，对应鸿蒙 StylusAFT 的 maxAxisMajor / ellipseRate）。验证靠 git tree 对象相等，不靠「diff 看起来是空的」。"
+usage = "重建：bash k72/rebuild.sh（现在在 .rebuild-tree 这个 worktree 里做，不碰原树）。只验证配方不编译：SKIP_BUILD=1 bash k72/rebuild.sh。只验证补丁集：bash k72/dist/patches/verify-repro.sh。加新补丁：在补丁树里提交，git format-patch 导出后编号接 0042，别复用空号。"
+verify = "① `bash dist/patches/verify-repro.sh` → 打补丁后的 tree == 5136c7e 的 tree（f2f66b9e…）；② 用该树跑 build-board-dtb.py → dtb sha256 5a9b55eb…，与 11-24 dp-audio itb 里拆出的 fdt 逐字节相同（1094 节点、DP 在、crypto@1d90000 status=okay）；③ olddefconfig 通过且 DRM_MSM/DRM_PANEL_NOVATEK_NT36523/BACKLIGHT_RT8555/SM_DISPCC_8250/REGULATOR_QCOM_REFGEN/REGULATOR_TPS65132/I2C_QCOM_GENI 全为 y。"
+pitfalls = [
+  "**这套补丁 2026-11-27 之前根本不存在**：patches/ 只有 0001-0017，其中 0016/0017 还只是 MT5727 与 DP 音频的三分之一。那时跑 rebuild.sh 会静默丢掉全部自研约 6,200 行 —— 编译成功、能开机、触摸/充电/背光/四路麦全没了，且没有任何东西报警。",
+  "**0016/0017 是空号，别复用**：旧 0016/0017（MT5727、DP 音频的部分导出）已移入 superseded/。旧笔记里的「0016」指的是 MT5727 子集，不是现在的任何补丁。",
+  "**顺序不能重排**：0034 改的是 0018 的笔尖判定，0037/0038/0039 又改 0034 的结果；0028-0033 这六个上游补丁在 git 历史里位于 0027 之后，插到前面会与 0023（同样改 lpass-tx-macro）冲突。",
+  "**0040（ICE）必须留**：板级 dts 里 `&ice { status=\"okay\" }` 是启用的，缺了它 dtb 构建直接 `Label or path ice not found`。它虽然标着 LOCAL ONLY / do not publish，但那是针对**对外发布**，不是针对本机重建配方。6bd49da（ICE 密钥配置探测实验 1，negative result）才是可选实验，未收进补丁集。",
+  "**`dist/patches/` 那 4 个补丁与 apply-72.py 已过时**：改动现在完整存在于 0021/0024/0025/0027。旧 rebuild.sh 在打完全套之后再打一遍，会 `Reversed (or previously applied) patch detected`，`set -eu` 下脚本直接死在第 5.5 步。",
+  "**rebuild.sh 不再 rm -rf 内核树**：旧版第 1 步删掉 linux-7.2.10，连带删掉 21 个提交的历史 —— 那是「补丁集该长什么样」的唯一现场证据。现在用 `git worktree add` 到 .rebuild-tree。",
+  "私有输入不在补丁里：dby-w09-panel-data.h 与 dby-memory-private.dtsi 按机器/面板个体生成，缺前者面板不亮，缺后者起不来。",
+  "**配置也是构建输入，而且此前那份不是出货用的那份**（2026-11-27 查实）：`config/dby-w09.config` 与出货内核里内嵌的 IKCONFIG 差 645 行（缺 CONFIG_ZRAM/ZSMALLOC=m、NETFILTER 一组、CFS_BANDWIDTH 等），按旧配置重建出的 Image 是 43.5 MiB，而出货内核是 53.2 MiB —— 源码树一模一样，产物却不是同一个。已用 `scripts/extract-ikconfig` 从出货 Image 里抽出真配置回写，旧文件留 `dby-w09.config.bak-20261127`。",
+  "同理，`rebuild.sh` 原来给 make 传了 `LOCALVERSION=`，把配置里的 `CONFIG_LOCALVERSION=\"-dby-w09\"` 冲成空，版本串变成 `7.2.10-g261152cae724-dirty`。已删。**构建命令行上的覆盖项会让「配置里写的」失效**，查版本串不对先看这里。",
+  "**「Image 是否等于 2b25bebe」不是复现判据，而且永远不可能相等**（2026-11-27 花了一轮才查清）。2b25bebe 是 2026-11-24 01:38 从 `6e7f5ae` 编的（版本串里 `#101` 为证），而 26dec8a 是 `6e7f5ae` 的**后代**，中间隔着 3 个触摸提交（c35f4b5/a2edade/978673f）与 ICE/FBE/f2fs vendor 那 1341 行。实测差 73,728 字节，分布可用零填充边界切成两段：`.text` +4 KiB（触摸三改）、`.rodata` +64 KiB（`vendor layout: SIT block count mismatch`、`DBYIV2`/`DBYKEY2`/`DBYLRBP`/`DBYSW4`、fscrypto vendor keysetup 这些字符串）。**配置不是差异来源**：两个 Image 抽出的 IKCONFIG 都是 12,192 行、零差异。可复现的只有三件 —— 配置、补丁集（git tree 对象）、板级 dtb。",
+  "**版本串末尾的 `+` 不是小事，而治它的地方和大多数资料说的不一样**：`+` 来自 `scripts/setlocalversion`：7.2.10 的 Makefile 已经把版本串**完全交给**这个脚本（`localver-full` 拼接在这个版本里已不存在），脚本第 195 行从 `include/config/auto.conf` 读 `CONFIG_LOCALVERSION`、第 201 行 `elif [ \"${LOCALVERSION+set}\" != \"set\" ]` 才去算短 scm 版本，树脏就得到 `+`。**正解是 `export LOCALVERSION=`（空值）** —— 变量\"已设置\"就跳过整个分支，而 `-dby-w09` 来自 auto.conf、不受影响。实测：未设置 → `7.2.10-dby-w09+`；设为空 → `7.2.10-dby-w09`。**试过但无效的写法别再走**：`: > .rebuild-tree/.scmversion`（空文件）—— 那是内核文档常提的覆盖点，但在 `scm_version --short` 路径上读不到，加了照样带 `+`，为验它白编了一轮 25 分钟。顺带纠正一条旧笔记：\"传 `LOCALVERSION=` 会把 `CONFIG_LOCALVERSION` 冲成空\" 是旧内核 `localver-full` 时代的行为，7.2.10 上不成立。`+` 的实际危害：固件搜索路径按 UTS_RELEASE 拼，会多一条 `/lib/firmware/7.2.10-dby-w09+/`。",
+  "**「设备 dtb = 5a9b55eb」也不对，那是本地产物的判据，不是设备状态的**（2026-11-27 从卡上 itb 实测）。设备卡上 `/dby-w09-kubuntu.itb`（`788b5c46…`，2026-11-24 **01:39**）里拆出的 fdt 是 `1fd0d819…`（133,939 B），**缺** `displayport-dai-link` / `mm3-dai-link`；`5a9b55eb…`（134,315 B，有这两个节点）出自 **01:53:22** 那份重打包的 `build-out/dby-w09-dp-audio-2026-11-24.itb`（`66b75040…`），**从未刷进设备**。两份 itb 的 kernel 都是 `2b25bebe` —— 01:53 那次只换了 dtb。所以 DP 音频的 dai-link 到现在也没上过设备（与 RESEARCH-DP-2026-11-24.md §6「还是没验的」一致）。判据用 `tools/card-fingerprint.py`，别用文件名或 mtime。",
+  "**`26dec8a` 把 auto.conf 的生成规则改成了 `$(Q)true`，「make 空转」和「改配置不生效」是同一个洞的两面**（2026-11-27 卡了 16 分钟才诊断出来）。那个提交的注释说 syncconfig 递归会重入、永远出不了 SYNC 循环，所以改成 no-op、配置靠手工同步。代价是：只要 `.config` 比 `include/config/auto.conf` 新，那条规则就反复触发却**永不产出文件** —— 症状是 make 占 12% CPU 空转、没有 cc1/ld 子进程、`.o` 数量一动不动、`vmlinux` 时间戳不变。反向更危险：改了 `.config` 也不会生效，编出来的还是旧配置。诊断三连：`ps --ppid <make>` 看有没有编译器子进程、`ls -l --time-style=+%H:%M:%S build/include/config/auto.conf build/.config` 比时间戳、实质比内容（auto.conf 的值**不带引号**，`.config` 带）。`rebuild.sh` 现在在 olddefconfig 之后做这件事：一致就 touch，不一致直接非零退出，要求清空 `build/` 重编。**换配置必须全量编**这条老规矩的真正原因就在这里。",
+]
+evidence = "2026-11-27：pristine+38 补丁的 tree 与 26dec8a 完全一致（087620d5）；用该树构建的 dtb 与 11-24 dby-w09-dp-audio itb 里的 fdt 逐字节相同（5a9b55eb）；0001-0015 单独验证能还原 3cefc60（11 文件逐字节）；0028-0033 六个上游补丁单独验证等于 6fdab1d（10 文件逐字节）。2026-11-27 22:44 全量重编实跑：exit=0、七步全过；IKCONFIG 与 2b25bebe **零差异**（各 12,192 行）；Image 53,324,288 B / 基线 53,250,560 B，差 73,728 B 已完全归因（见 pitfalls 的 6e7f5ae→26dec8a 那段）。**2026-11-28 00:12 该 Image 已刷入设备并实测**（uname `7.2.10-dby-w09 #4`，无 + 后缀；内屏 1600x2560 enabled、触摸 0038 丢点逻辑实时生效、内核 errors 为 0、`dby-selfcheck --full` 87 通过 0 失败 3 警告），旧 itb 退居卡上 A 槽。"
+
+[[feature]]
+id = "F718"
+name = "闸 2 · 镜像 ↔ 登记册双向对账"
+group = "F7"
+owner = "A"
+status = "active"
+layer = ["script"]
+paths = [
+  "script: tools/gate2-image.py（三类判据：登记了但镜像没有 / 镜像有但账外 / 废弃残留还在）",
+  "script: tools/residue.py（从 status=deprecated 生成待清理清单，给打包链用）",
+  "script: k72/dist/pkg/purge-residue.sh（按清单清 rootfs，带 --dry-run 与清后自证）",
+  "script: Makefile 的 gate2 / gate2-report / residue / preflight",
+]
+units = []
+mechanism = "把「镜像里到底有什么」与「登记册说该有什么」做双向比对，三个方向都算失败：A 登记了但镜像里没有（包没进去/DROP 掉多了）；B 镜像里在我们自有目录下、却不在任何 feature 的 paths 里（账外资产）；C status=deprecated 的路径仍存在（DROP 没生效）。判据只用 tar -t 的清单，不需要解包，30 秒跑完 116,562 条目。"
+usage = "make gate2（严格，出包前必须 0 条）；make gate2-report（只报告）；make gate2 LISTING=/tmp/img-list.txt 复用已解清单。清理：dist/pkg/purge-residue.sh --root <rootfs> [--dry-run]。"
+verify = "对 2026-11-27 的出货镜像跑：A=0、B=0、C=27（全部是已登记待清理）。故意制造坏状态（往清单里塞一个不存在的路径、把某条 deprecated 路径塞回镜像清单）应分别落到 A、C。"
+pitfalls = [
+  "**「多了也算失败」是这一闸唯一的价值**：sha256sum -c / dpkg -V 都只能发现少了或变了，发现不了多了；而多出来的旧实现正是最危险的（F902/F903/F907）。",
+  "第一次跑就捞出 5 条**登记了但根本不存在**的路径（F205 的 dby-osd-mute.service、F501 的 81-matepad-system-card.rules、F618 的 matepad.conf、F705 的 autostart desktop、F901 的 linux70-touch.sh）—— 说明此前没有任何东西核过「记的路径是不是真的」。已按实机改正。",
+  "还捞出 32 个账外文件，其中 7 个是纯垃圾（F917）。**这 32 个都不在任何一个 deb 里**（dpkg-deb -c 逐个核过），所以 mk-extra 的 DROP 永远清不掉它们 —— 镜像是从快照树打的，不是从包装的。这是基座层面的欠账，不是包的。",
+  "B 的判定要排除发行版自带目录：/opt 整个只有 Brave，usr/bin 里几千个文件都不是我们的。OWNED_DIRS 只列我们独占的目录，别无脑全树比。",
+  "preflight 里用 gate2-report（只报告），因为当前镜像还有 27 条已登记残留；要出包时单独跑 make gate2 必须看到 0。这一条是刻意的：闸红了不隐藏，但也不让日常校验全红。",
+  "**判据本身也有过一个「永远不报警」的 bug**：第一版按「最后一段没有点 = 目录」分类，把 `usr/local/sbin/dby-selfcheck` 这种**无扩展名的可执行文件**当成了目录，于是它缺了也不报 —— A 段等于形同虚设。改成「不猜，存在性由 tar 清单说了算」之后，立刻又捞出 3 条记错目录的（F502 `dby-mnt` 在 bin 不在 sbin、F503 `dby-keys` 在 sbin 不在 bin、F714 把 `matepad-brightness` 记在 bin 而它属于 F405 的 sbin）。**写完闸先拿真数据跑一遍，别拿「跑通了」当结论。**",
+  "**发布物同步工具（`tools/sync-from-dist.sh`）栽在同一类坑上，安静了整整一周**（2026-11-29 查实）：它的路径映射是 `case`，而 **`case` 里的 `*` 会跨 `/`** —— `pkg/*.sh` 把 `pkg/aux/dby-extras.sh` 抢走，排在它后面的 `pkg/aux/*` 成了死代码。后果：`deploy/rootfs/dby-extras.sh` 从 `b54fb85` 那次批量导入起再没同步过（停在 `0f061d7f`），每版新版都被错写进只放 `mk-*.sh` 出包脚本的 `deploy/pkg/` —— 于是同一份首启脚本在仓库里躺着两个副本、内容不一致。**为什么自检全绿**：它只统计「新增 / 内容不同 / 已一致」，而这两份各自稳定不漂，谁都不会报。判据：同一文件名同时出现在 `deploy/rootfs/` 和 `deploy/pkg/` 就该起疑（README 定的是前者为版本依据）。修法＝把 `pkg/` 的三条子目录规则一律提到 `pkg/*.sh` 之前，并在注释里写明顺序敏感。**教训同 A 段**：映射规则失效不会抛错，只会静默把文件放到别处。",
+]
+evidence = "2026-11-27 首次运行：镜像 116,561 条目 / 文件 106,020 / catalog 102 项；A 8→0（5 条不存在 + 3 条目录写错）、B 32→0（登记进 F617/F207/F401/F405/F407/F605/F911/F917）、C 27（F902/F903/F904/F907/F914/F917）。坏状态验过：删掉一条已登记路径 → A 报；塞一个自有目录下的陌生文件 → B 报。"

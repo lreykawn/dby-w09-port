@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# F3xx · 连接与外设
+
+[[feature]]
+id = "F301"
+name = "WiFi（ath11k QCA6390）"
+group = "F3"
+owner = "B"
+status = "active"
+layer = ["kernel", "firmware"]
+paths = [
+  "kernel: drivers/net/wireless/ath/ath11k/qmi.c（上游 0001-0015 内）",
+  "dts: &pcie0 / &pcie0_phy / &pcieport0",
+  "usr/local/sbin/dby-pci-rebind",
+  "firmware: ath11k/QCA6390/hw2.0/{amss,board-2,m3}.bin（4 MB）",
+]
+units = []
+mechanism = "QCA6390 走 PCIe，QMI 通道拉固件后注册 wlan；板型参数由 board-2.bin 提供。"
+usage = "系统设置 → Wi-Fi 选网络。"
+verify = "ip link 有 wlan0；dmesg | grep -i ath11k 有 qmi fw ready、无 -110 超时。"
+pitfalls = [
+  "board-2.bin 必须是本机板型那份，换通用版能连 2.4G 但 5G 弱或握手失败。",
+  "PCIe 起不来时 dmesg 会先报 host init failed，用 dby-pci-rebind 手动重绑后再看 wlan0 是否出现。",
+]
+evidence = "commit 3cefc60（上游补丁）；firmware-pack/lib/firmware/ath11k"
+
+[[feature]]
+id = "F302"
+name = "蓝牙（QCA6391 经 UART6）"
+group = "F3"
+owner = "A"
+status = "active"
+layer = ["kernel", "dts", "userspace", "unit", "firmware"]
+paths = [
+  "dts: &uart6 bluetooth 节点（local-bd-address 由 private 构建输入注入）",
+  "usr/local/sbin/dby-bt-rebind",
+  "firmware: qca/htbtfw20.tlv.zst + qca/htnv20.bin.zst",
+]
+units = []
+mechanism = "BT 芯片挂 UART6；hci0 一旦 DOWN（睡眠/复位后）需要把 tty 重新绑回 hci 才能再起，dby-bt-rebind 做这件事。"
+usage = "自动；出问题时 sudo dby-bt-rebind。"
+verify = "bluetoothctl show 有 Controller；rfkill list 不软阻；dmesg | grep -i hci 无 tty 绑定失败。"
+pitfalls = [
+  "qca/ 两个固件缺了是全静默失效：hci0 起不来，看着像硬件坏（记忆铁律第 5 条）。",
+  "MAC 是构建时从 private/ 的 bd-address 文件注入 dts 的，不是设备自带；全零或组播地址会被工具拒绝构建。",
+]
+evidence = "自研 rebind；固件来自原厂分区"
+
+[[feature]]
+id = "F303"
+name = "磁吸键盘（MT5727 检测 + BLE HID）"
+group = "F3"
+owner = "B"
+status = "active"
+layer = ["kernel", "dts", "udev", "userspace", "patch"]
+paths = [
+  "kernel: drivers/power/supply/mt5727.c（1360 行）",
+  "dts: mt5727@2b 六个状态节点（i2c3）",
+  "etc/udev/rules.d/70-mt5727-bt-link.rules",
+  "usr/local/libexec/mt5727-bt-link.sh",
+]
+units = []
+mechanism = "键盘靠磁吸触点供电，MT5727 检测吸附状态；udev 看到状态变化就拉起蓝牙 HID 链路建立。键盘本体走标准 BLE HID。"
+usage = "吸附即连，无需配对（首次由 matepad-bt-import 从鸿蒙导入）。"
+verify = "吸附后 libinput list-devices 出现键盘；hciconfig/hcitool con 列表里有键盘。"
+pitfalls = [
+  "bluez 必须打 hog-ccc-read-error.patch，否则 HOG 读 CCC 失败、键盘能连不能用。",
+  "键盘输入只走 KWin 原生，禁止任何按键守护/自启/桌面图标（早期 dby-keyboard 已因此废弃，见 F905）。",
+]
+evidence = "svesnav 移植 + 我们修；dist/mtp 与 dist/units 有源"
+
+[[feature]]
+id = "F304"
+name = "USB 复合设备（MTP + 串口）"
+group = "F3"
+owner = "A"
+status = "active"
+layer = ["userspace", "unit", "configfs"]
+paths = [
+  "usr/local/sbin/dby-usb-gadget",
+  "usr/local/sbin/dby-mtp",
+  "usr/local/sbin/umtprd",
+  "etc/systemd/system/dby-usb-gadget.service",
+  "etc/systemd/system/dby-mtp.service",
+]
+units = ["dby-usb-gadget.service", "dby-mtp.service"]
+mechanism = "configfs 组一个复合 gadget：MTP 功能 + ACM 串口。umtprd 提供 MTP 后端，串口自动登录 ttyGS0 给调试用。"
+usage = "插 USB 到电脑，选「文件传输」；电脑侧看到 MTP 设备 + 一个串口。"
+verify = "电脑能浏览 /home；dmesg 有 g_serial/g_mtp 绑定；ss -l 无残留。"
+pitfalls = [
+  "底座给 serial-getty@ttyGS0 配了 autologin —— 插上电脑就有一个免密码 root shell，共享环境里要注意。",
+  "uMTP-Responder 是第三方（自带许可），不要替换成 Debian 打包版，行为不同。",
+
+  "**收 SIGTERM 不会退出**：umtprd 主线程阻塞在 ep0 的 `select()`（`wchan=do_select`），信号处理器只置标志位，没有 USB 事件就唤不醒它。`dby-mtp --stop` 必须 TERM → 2 s → SIGKILL，unit 必须 `TimeoutStopSec=10`。否则关机/重启会一路等到 systemd 默认的 90 s 才强杀，屏幕停在代码界面（2026-11-30 实测 87 s）。附带一条：停机那步 `umount /dev/ffs-mtp` 在进程真死之前必然失败（ep0~ep3 还开着），别把它当成「卸载逻辑有问题」。",]
+evidence = "自研包装 + 第三方 umtprd"
+
+[[feature]]
+id = "F305"
+name = "基带固件补齐"
+group = "F3"
+owner = "D"
+status = "active"
+layer = ["userspace"]
+paths = ["usr/local/sbin/matepad-modem-firmware"]
+units = []
+mechanism = "包更新后新增的固件（firmware.txt 里列了但安装时还没有的）从基带分区 image/* 只读挂载拷进 /usr/lib/firmware/qcom/sm8250/huawei/dby-w09，下次开机驱动就能加载。"
+usage = "由 postinst 自动跑，无需干预。"
+verify = "ls /usr/lib/firmware/qcom/sm8250/huawei/dby-w09 | wc -l 与 firmware.txt 行数一致。"
+pitfalls = [
+  "蜂窝数据/通话本身未验证（U）：这一步只保证固件在场，不保证 modem 起来。",
+  "脚本是 svesnav 二进制、无源码（D 档），改不了只能覆盖。",
+]
+evidence = "snapshots/2026-11-24-preflash/tree/usr/local/sbin/matepad-modem-firmware"
+
+[[feature]]
+id = "F306"
+name = "蓝牙配对记录导入"
+group = "F3"
+owner = "A"
+status = "active"
+layer = ["userspace"]
+paths = ["usr/local/sbin/matepad-bt-import"]
+units = []
+mechanism = "把鸿蒙 /data 下 bt_config.conf 里的已配对设备（含笔 XX:XX:XX:XX:XX:XX、键盘）解析后写成 bluez 的 /var/lib/bluetooth 条目，免重新配对。"
+usage = "首次开机自动；手动 sudo matepad-bt-import。"
+verify = "bluetoothctl devices 里出现笔和键盘；不用再进配对流程。"
+pitfalls = ["鸿蒙侧加密/格式变化会让解析失败但不报错，只能靠 devices 列表是否为空来判定。"]
+evidence = "自研"
+
+[[feature]]
+id = "F307"
+name = "USB-C DisplayPort Alt Mode（出图）"
+group = "F3"
+owner = "B"
+status = "active"
+layer = ["dts"]
+paths = [
+  "dts: &usb_1_dwc3 port@1(SS) / port@2(SBU)、&usb_1_qmpphy、redriver NB7VPQ904M、AUX 开关 FSA4480",
+  "dts: dby-w09-dp.dtsi（仓库 dts/ 内，规范副本）",
+]
+units = ["matepad-dp-recover.service"]
+mechanism = "DWC3 的 SS/SBU 两路接出，经 redriver 与 FSA4480 进 QMP PHY 的 DP 通道；7.2 内核把 DP 做成 DRM bridge，所以 &usb_1_qmpphy_usb_ss_in 的 remote-endpoint 必须删掉。"
+usage = "插 USB-C→HDMI/DP 线即出图；系统设置 → 显示 里可排列。"
+verify = "插上后 /sys/class/drm 多一个 card0-DP-1 且 status=connected；journalctl -k | grep -i aux_bridge 无 deferred。"
+pitfalls = [
+  "`usb_1_qmpphy_usb_ss_in` 的 remote-endpoint 若保留，会与 DP bridge 形成依赖环 → 静默 -EPROBE_DEFER → 连带把内屏 regulator 回收 → **黑屏但系统活着**（2026-11-23 实发）。",
+  "aux_bridge 永久 deferred 是黑屏前兆，改这一片之后必须查 journal，不能只看 dtc 干净。",
+  "旧方案 dby-w09-usbdp.dtsi 已废弃（F912）。",
+  "dby-w09-dp.dtsi 必须与 dby-w09-dp-links.dtsi 区分：后者是可选的反向边，一 include 就黑屏，故意不进仓库（F913）。",
+]
+evidence = "svesnav usb/typec.dtsi 移植；现为仓库 dts/dby-w09-dp.dtsi（sha 1be112ba84e7）"

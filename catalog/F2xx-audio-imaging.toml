@@ -1,0 +1,211 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# F2xx · 音频与影像
+
+[[feature]]
+id = "F201"
+name = "四路扬声器功放 TFA9874"
+group = "F2"
+owner = "B"
+status = "active"
+layer = ["userspace", "unit", "dts", "firmware"]
+paths = [
+  "usr/local/sbin/matepad-tfa9874",
+  "etc/systemd/system/matepad-tfa9874.service",
+  "usr/local/share/matepad-sound/smartpa/nxp",
+  "usr/local/bin/matepad-tfa9874",
+  "dts: speaker-amps 桩 + PRIMARY TDM slot0..3",
+]
+units = ["matepad-tfa9874.service"]
+mechanism = "用户态经 /dev/i2c-3 对四颗 amp 逐颗做上电/复位/写 DSP 配置，只在播放窗口内保持供电；音频通路本身由 PRIMARY TDM 承载。"
+usage = "自动。手动验证：speaker-test -D hw:0,1 -c2 -t sine。"
+verify = "播放时 i2cdetect -y 3 能看到四颗；无播放时 amp 应断电（省电）。四角分别出声。"
+pitfalls = [
+  "四颗必须按 slot0→amp0 … slot3→amp3 对应，错位 = 只出一半声道或全哑。",
+  "smartpa XML 是华为原厂调音，文件名被服务硬编码，不能重命名。",
+  "底包里 matepad-tfa9874.service.d/50-dby-speaker-pcm.conf 是 pcm0p 时代残留，已 DROP（F908）。",
+]
+evidence = "svesnav 移植，我们改；dist/sound/ 存源"
+
+[[feature]]
+id = "F202"
+name = "四路模拟麦克风采集"
+group = "F2"
+owner = "A"
+status = "active"
+layer = ["kernel", "dts"]
+paths = [
+  "kernel: sound/soc/codecs/lpass-tx-macro.c（+111 行）",
+  "kernel: sound/soc/qcom/qdsp6/{q6afe,q6afe-dai,q6asm-dai,q6routing}.c",
+  "dts: &txmacro / &vamacro / &q6afedai dai@78（TX_CODEC_DMA_TX_3）",
+]
+units = []
+mechanism = "四个模拟麦走 WCD938x SoundWire，经 txmacro 四路 ADC 进 VA/MM 前端，采集走 PCM 0（MultiMedia1）。"
+usage = "系统设置 → 音频 → 输入，选内置麦克风；或 arecord -D hw:0,0 -c4 -f S16_LE。"
+verify = "arecord -D hw:0,0 -c4 -d 3 /tmp/t.wav 后四种声道都有波形；PulseAudio/PipeWire 里能看到 4 通道源。"
+pitfalls = [
+  "采集 = PCM 0、回放 = PCM 1。反了不会报错，表现是「一切正常但全哑」——这是本项目最贵的坑之一。",
+  "上游三个仓库都没有麦克风工作（svesnav 21 条提交里零相关），别指望从那找参照。",
+]
+evidence = "commit 7fc7b26（+183 行，6 文件）"
+
+[[feature]]
+id = "F203"
+name = "UCM 音频路由（现行）"
+group = "F2"
+owner = "A"
+status = "active"
+layer = ["layer"]
+paths = [
+  "usr/share/alsa/ucm2/conf.d/sm8250/DBY-W09.conf",
+  "usr/share/alsa/ucm2/conf.d/sm8250/DBY-W09-HiFi.conf",
+  "usr/local/sbin/dby-ucm-entry",
+  "usr/local/sbin/dby-audio-route",
+  "etc/systemd/system/dby-ucm-entry.service",
+  "etc/systemd/system/dby-adsp.service",
+]
+units = ["dby-ucm-entry.service"]
+mechanism = "dts 的 model = \"DBY-W09\" 决定 ALSA 找 conf.d/sm8250/DBY-W09.conf；verb 里 PlaybackPCM hw:CARD,1、CapturePCM hw:CARD,0。"
+usage = "自动，PipeWire/ACP 探测即用。alsaucm -c hw:0 list 可看 verb。"
+verify = "alsaucm -c hw:0 list 列出 HiFi；pactl list cards 里 profile 可切。"
+pitfalls = [
+  "底座自带的 Huawei-MatePad-11-DBY-W09*.conf 是 card model 改名前的产物，永不命中，属残留（F903）。",
+  "回放/采集 PCM 编号反了零报错全哑，改这张表前先看 F202 的 pitfalls。",
+]
+evidence = "dts model = \"DBY-W09\"（board.dts:1208）；layer 覆盖底座"
+
+[[feature]]
+id = "F204"
+name = "USB-C DisplayPort 音频"
+group = "F2"
+owner = "B"
+status = "active"
+layer = ["kernel", "dts", "userspace"]
+paths = [
+  "kernel: sound/soc/qcom/qdsp6/q6afe.c（DISPLAY_PORT_RX 后端）",
+  "dts: mm3-dai-link + displayport-dai-link + &q6asmdai dai@2",
+  "usr/local/bin/matepad-hdmi-audio-linux70",
+  "etc/systemd/user/matepad-hdmi-audio.service",
+]
+units = ["matepad-hdmi-audio.service"]
+mechanism = "MM3 做前端、DISPLAY_PORT_RX 做后端、&mdss_dp 做 codec（DP 驱动注册 hdmi-audio-codec）；插上后出现独立 PCM。"
+usage = "插 USB-C→HDMI 后自动切；手动 pactl set-default-sink。"
+verify = "aplay -l 出现 \"DisplayPort Playback\"；插拔时 pactl 里 sink 增减。"
+pitfalls = [
+  "mm3 必须排在 MM1/MM2 之后 —— ASoC 按 &q6asmdai 子节点顺序编号 PCM，顺序一错整套 UCM 错位。",
+  "这条 dai-link 的 codec 若 probe 失败会拖死整张声卡（扬声器和麦克风一起没），所以当年一直压着没开。",
+  "**`pw-dump` 不一定只输出一个 JSON 文档，`json.loads` 会偶发报 `Extra data`**（2026-11-29 花了一轮才定位）。dump 进行中若有对象注册/销毁，它会在主数组之后再追加一个增量数组：`[ ...完整 dump... ]` 紧跟 `[ {\"id\": 78, \"info\": null} ]`。实测 **20 次里 2 次（10%）**，表现为守护进程每 2 秒报一次错，关机时把 console 刷满。修法＝用 `json.JSONDecoder().raw_decode()` 按流逐个解析再合并，不要假设文档数量。",
+  "**增量对象可能是 `info: null`**（对象已销毁）。原来的 `obj.get(\"info\", {}).get(\"props\")` 会 AttributeError —— `get` 的默认值只在**键不存在**时生效，键存在但值为 None 时照样返回 None，再 `.get` 就崩；而这个异常不在 `except` 里，进程直接死 → 重启 → 更吵。要写 `(obj.get(\"info\") or {})`。",
+  "错误去重不能按整条消息比：消息里带 `line 3841 column 1 (char 117493)`，每次都不同，等于把 10% 的偶发失败放大成每 2 秒一条。按「异常类型 + 前 80 字符」比。",
+]
+evidence = "commit 7fc7b26 + patch 0017（svesnav sound/q6afe-dp-stream.py 翻译成 C）"
+
+[[feature]]
+id = "F205"
+name = "音量 OSD 静音提示"
+group = "F2"
+owner = "A"
+status = "active"
+layer = ["userspace", "unit"]
+paths = [
+  "usr/local/libexec/matepad-osd-mute",
+]
+units = []
+mechanism = "监听音量变化，在 Plasma OSD 上叠一层「已静音」状态，解决 OSD 显示音量但实际 sink 静音的不一致。"
+usage = "自动。"
+verify = "静音后按音量键，OSD 应显示静音图标而不是音量条。"
+pitfalls = [
+  "依赖 Plasma 5.27 的 OSD D-Bus 接口，Plasma 6 要重写。",
+  "没有独立单元：dby-repair / dby-selfcheck / matepad-cctd 在音量变化时调用这个二进制。曾误登记为 dby-osd-mute.service（镜像里从来没有过这个文件，2026-11-27 闸 2 查出）。",
+]
+evidence = "自研"
+
+[[feature]]
+id = "F206"
+name = "摄像头链路（OV13B10 + Hi846 + DW9714）"
+group = "F2"
+owner = "A"
+status = "active"
+layer = ["kernel", "dts", "unit", "firmware"]
+paths = [
+  "kernel: drivers/media/i2c/ov13b10.c（+49/-7）",
+  "kernel: drivers/media/i2c/hi846.c（+19/-6）",
+  "dts: &camss / &csiphy0 / &csiphy2 / &cci0_i2c0 / &cci1_i2c0 + 4 路 regulator",
+  "etc/systemd/system/matepad-cam-setup.service",
+  "etc/systemd/system/matepad-cam-rebind.service",
+  "etc/udev/rules.d/70-matepad-camera.rules",
+  "usr/local/bin/matepad-cam-setup",
+  "usr/local/sbin/matepad-cam-setup",
+  "usr/local/sbin/matepad-cam-rebind",
+]
+units = ["matepad-cam-setup.service", "matepad-cam-rebind.service"]
+mechanism = "两个 sensor 挂在 CCI 总线上，csiphy0/2 出 MIPI；用户态先配链路（cam-setup）再按需重绑（cam-rebind，掉线自愈）。"
+usage = "打开「相机」应用；命令行 matepad-camera。"
+verify = "media-ctl -p 能看到 ov13b10/hi846 拓扑；v4l2-ctl --list-devices 有视频节点。"
+pitfalls = [
+  "后置 MCLK 频率写错会被 ov13b10_get_pm_resources() 直接拒绝（驱动里写死校验）。",
+  "DW9714 与后置同一条 i2c，rebind 顺序错了对焦会失效但不报错。",
+]
+evidence = "commit 13cf108；dts 全自建"
+
+[[feature]]
+id = "F207"
+name = "相机前端与 V4L2 兼容层"
+group = "F2"
+owner = "A"
+status = "active"
+layer = ["userspace", "libcamera"]
+paths = [
+  "usr/local/sbin/matepad-camera",
+  "usr/local/bin/matepad-camera",
+  "usr/share/dby-w09-extra/overrides/usr/local/bin/matepad-camera",
+  "usr/local/bin/libcamerify",
+  "usr/local/libexec/libcamera/v4l2-compat.so",
+  "usr/local/share/libcamera/ipa/simple/ov13b10.yaml",
+  "usr/local/share/libcamera/ipa/simple/hi846.yaml",
+  "usr/local/libexec/libcamera/soft_ipa_proxy",
+  "usr/local/bin/libcamera-bug-report",
+]
+units = []
+mechanism = "libcamera 走 soft IPA + 两个自定义 yaml 描述 sensor 调参；libcamerify 给只认 V4L2 的程序做 LD_PRELOAD 兼容。"
+usage = "matepad-camera 启动；其它程序 libcamerify <cmd>。"
+verify = "cam -l 或 libcamera-hello 能列出两个摄像头并出图。"
+pitfalls = [
+  "libcamera 是 0.7.2（lc-src/ git 191e202），yaml 字段随版本变，升级要重对。",
+  "后摄原始帧相对真实世界是**转 180°**，纠正要横竖各翻一次。只翻竖直会得到「上下正、左右镜像」——2026-11-30 用户报的就是这个。判断某一轴对不对时不能只问「正不正」，要分别问左右和上下。",
+  "切相机时上一台的在途 request 会带着旧 FrameBuffer 回来，`self.maps[buf]` 直接 KeyError 崩掉；要判 `buf not in self.maps`。",
+  "**改相机要刷两份**：`/usr/local/bin/matepad-camera` 归底座 matepad-dby-w09，只能走 dby-w09-extra 的 overrides 覆盖表；`/usr/local/sbin/matepad-camera` 归 extra 自己，走 layer 刷新。mk-extra 是「在上一版 deb 上增量叠」的，少刷一份就得到「桌面图标是新逻辑、命令行是旧二进制」的分裂机，2026-11-30 出包时差点踩。",
+]
+evidence = "自研前端 + 第三方 libcamera（LGPL-2.1+）"
+
+[[feature]]
+id = "F208"
+name = "对焦与前摄翻转"
+group = "F2"
+owner = "A"
+status = "active"
+layer = ["userspace"]
+paths = ["usr/local/bin/matepad-focus", "usr/local/bin/matepad-rear-cam-flip"]
+units = []
+mechanism = "对焦直接写 DW9714 VCM 位置；前摄画面上线前做水平翻转（sensor 装反）。"
+usage = "相机应用内对焦；前摄自动翻转。"
+verify = "后摄能合焦（远近切换清晰度变化）；前摄左右不镜像。"
+pitfalls = ["翻转若做到 sensor 侧会与 IPA 的 crop 打架，只能在显示侧做。"]
+evidence = "自研"
+
+[[feature]]
+id = "F209"
+name = "视频硬解 Venus"
+group = "F2"
+owner = "B"
+status = "active"
+layer = ["kernel", "firmware"]
+paths = [
+  "kernel: drivers/media/platform/qcom/venus/{hfi_msgs,vdec}.c（+4 行）",
+  "firmware: qcom/dby-w09/venus.{mdt,b00..b19}（13 个文件，968 KB）",
+]
+units = []
+mechanism = "Venus 固件加载后暴露 V4L2 状态化解码器；EOS null-buffer 上界被抬高以免长视频尾部卡住。"
+usage = "播放器自动走硬解（VA-API/V4L2）。"
+verify = "dmesg | grep venus 有 firmware version；vainfo 有 H.264/HEVC entrypoint。"
+pitfalls = ["固件必须是 dby-w09 这一套（13 文件），换通用 sm8250 venus 固件会 probe 失败。"]
+evidence = "commit bb5155b（svesnav 移植，+4 行）"

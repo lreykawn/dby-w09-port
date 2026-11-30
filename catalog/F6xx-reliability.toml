@@ -1,0 +1,293 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# F6xx · 系统可靠性
+#
+# 这一组不是「硬件功能」，而是让上面所有功能在换 rootfs、重刷、异常掉电之后
+# 仍然回到已知状态的机制。上一个版本完全没登记它们，是「掉功能没人知道」的一半原因。
+
+[[feature]]
+id = "F601"
+name = "首启编排"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["unit", "userspace"]
+paths = ["usr/local/sbin/dby-firstboot", "etc/systemd/system/dby-firstboot.service"]
+units = ["dby-firstboot.service"]
+mechanism = "只在第一次开机跑：扩根（F506）、换主机密钥（F602）、建用户/改密、设置桌面用户；跑完写标记不再执行。"
+usage = "自动，约 30 s；卡住时看 journalctl -u dby-firstboot。"
+verify = "systemctl status dby-firstboot 是 oneshot 已执行；/var/lib/dby/firstboot-done 存在。"
+pitfalls = [
+  "它是 **无条件覆盖** 包内文件的一层（mk-clean-rootfs 的 1/6），曾经把包内修好的 Before= 盖回旧版，导致 ssh.socket ordering cycle 复发。首启层必须是包内容的子集，不能自己存一份。",
+]
+evidence = "自研；dist/pkg/boot/ 是唯一源"
+
+[[feature]]
+id = "F602"
+name = "SSH 主机密钥再生成"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["unit", "userspace"]
+paths = ["usr/local/sbin/dby-hostkeys", "etc/systemd/system/dby-hostkeys.service"]
+units = ["dby-hostkeys.service"]
+mechanism = "镜像里不带任何主机密钥，首启现场生成，保证每台设备指纹不同。"
+usage = "自动。"
+verify = "ls /etc/ssh/ssh_host_* 有 4 组；ssh.socket 在监听（ss -lnt | grep ':22 '）。"
+pitfalls = [
+  "Before= 只能写 ssh.service，带上 ssh.socket 就成环，服务永远不起 —— 而自检全绿（判据只看 ss 监听）。",
+]
+evidence = "自研；出过 ordering cycle 事故"
+
+[[feature]]
+id = "F603"
+name = "swap 文件"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["unit", "userspace"]
+paths = ["usr/local/sbin/dby-swapfile", "etc/systemd/system/dby-swapfile.service"]
+units = ["dby-swapfile.service"]
+mechanism = "首启在根分区建 swapfile 并 swapon，内存吃紧时避免 OOM 杀桌面。"
+usage = "自动；free -h 看到 Swap。"
+verify = "swapon --show 有 /swapfile；容量与配置一致。"
+pitfalls = ["btrfs 上不能直接 dd 建 swapfile，必须 chattr +C；我们是 ext4，换文件系统要改。"]
+evidence = "自研"
+
+[[feature]]
+id = "F604"
+name = "定时自修复"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["unit", "userspace"]
+paths = ["usr/local/sbin/dby-repair", "etc/systemd/system/dby-repair.service", "etc/systemd/system/dby-repair.timer"]
+units = ["dby-repair.service", "dby-repair.timer"]
+mechanism = "按一张「期望在跑」的清单逐项核对：服务没起来就起来、udev 规则没生效就 reload、resolv.conf 坏了就修。是整套系统的收敛器。"
+usage = "自动（定时）；手动 sudo dby-repair --dry-run 先看要改什么。"
+verify = "dby-repair --dry-run 输出「无待修」；对应清单见脚本内 svc_up 列表。"
+pitfalls = [
+  "对 oneshot 服务要用「有 ActiveEnterTimestamp 且没 failed」判据，否则每次都被当成没起来，全部谎报成 FIX。",
+  "matepad-volkeys 不能随便重启（会丢 EVIOCGRAB），所以「已在跑就不动」是刻意的。",
+]
+evidence = "自研；src/units/dby-repair.sh"
+
+[[feature]]
+id = "F605"
+name = "自检"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["unit", "userspace"]
+paths = ["usr/local/sbin/dby-selfcheck", "usr/local/sbin/dby-selfcheck.sh", "etc/systemd/system/dby-selfcheck.service", "etc/systemd/system/dby-selfcheck.timer", "etc/systemd/system/timers.target.wants/dby-selfcheck.timer"]
+units = ["dby-selfcheck.service", "dby-selfcheck.timer"]
+mechanism = "86 项检查分「身份/凭据/单元/硬件」几组，结果写日志并可由 dby-selfcheck --full 手动全跑。"
+usage = "sudo dby-selfcheck --full；看最后 PASS/FAIL/WARN 计数。"
+verify = "输出末尾「86 通过 / 0 失败 / N 警告」；FAIL 必须为 0。"
+pitfalls = [
+  "注意：它查的是「服务在不在跑」而不是「功能能不能用」——86 项全绿也挡不住笔点不动（2026-11 真实发生）。功能级判据要看 probes/。",
+]
+evidence = "自研"
+
+[[feature]]
+id = "F606"
+name = "看门狗"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["unit", "userspace"]
+paths = ["usr/local/sbin/dby-watchdog", "etc/systemd/system/dby-watchdog.service", "etc/systemd/system/dby-watchdog.timer"]
+units = ["dby-watchdog.service", "dby-watchdog.timer"]
+mechanism = "周期检查桌面会话与关键进程是否卡死，卡死则重启对应单元（不是整机重启）。"
+usage = "自动。"
+verify = "systemctl list-timers | grep watchdog；手动 kill plasmashell 看是否被拉回。"
+pitfalls = ["重启粒度过大会把好的服务一起打断，只允许重启单个单元。"]
+evidence = "自研"
+
+[[feature]]
+id = "F607"
+name = "安全模式"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["userspace"]
+paths = ["usr/local/sbin/dby-safe-mode"]
+units = []
+mechanism = "开机前在卡上放一个标记文件，则本次启动禁用移植层里的非必要单元（只留显示/输入/网络），用于「加了新东西起不来」时自救。"
+usage = "安全模式由 U-Boot 菜单或 touch 标记文件触发；退出删标记。"
+verify = "安全模式下 systemctl --failed 为空，桌面能进。"
+pitfalls = ["安全模式不修问题，只让你能进去把问题关掉；用完必须删标记，否则一直安全模式。"]
+evidence = "自研"
+
+[[feature]]
+id = "F608"
+name = "USB 救援模式"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["unit", "userspace"]
+paths = ["usr/local/sbin/dby-usb-rescue", "etc/systemd/system/dby-usb-rescue.service"]
+units = ["dby-usb-rescue.service"]
+mechanism = "桌面起不来时把 USB 切成 ACM 串口 + 自动登录 shell，电脑上直接进系统改配置。"
+usage = "按文档触发；电脑侧 screen /dev/ttyACM0。"
+verify = "电脑能看到串口并登录；退出后恢复正常 USB 功能（F304）。"
+pitfalls = ["与 F304 抢同一个 gadget 配置，切换时要先停 dby-usb-gadget，否则 configfs 报 busy。"]
+evidence = "自研"
+
+[[feature]]
+id = "F609"
+name = "启动打点"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["unit", "userspace"]
+paths = ["usr/local/sbin/dby-boot-marker", "etc/systemd/system/dby-boot-marker.service"]
+units = ["dby-boot-marker.service"]
+mechanism = "记录每次启动走到哪个阶段、耗时多少，用于判断「卡在哪一步」。"
+usage = "dby-boot-marker show。"
+verify = "有本次启动记录，阶段时间合理（桌面 < 20 s）。"
+pitfalls = ["只是观测，不修任何东西；时间异常才是信号。"]
+evidence = "自研"
+
+[[feature]]
+id = "F610"
+name = "串口 / 外接控制台"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["unit", "userspace"]
+paths = ["usr/local/sbin/dby-console", "etc/systemd/system/dby-console.service", "etc/systemd/system/serial-getty@ttyGS0.service.d/autologin.conf", "etc/systemd/system/serial-getty@ttyGS0.service.d/10-after-gadget.conf"]
+units = ["dby-console.service"]
+mechanism = "在 ttyGS0 或调试串口上提供 getty，配合 bootargs 的 console=tty0 双路输出。"
+usage = "插 USB 后电脑侧有串口可登录。"
+verify = "电脑侧有 /dev/ttyACM*；能登录。"
+pitfalls = [
+  "底座给 ttyGS0 配了 autologin（免密码），共享环境要评估。",
+  "**`Restart=always` + `exec bash -i` 是个双重陷阱，2026-11-29 同时炸了两个症状**：USB 没插时 `/dev/ttyGS0` 存在但无对端，bash 读到 EOF 立刻退出 → 每 2 秒重启一轮（实测刷到 189+ 次，journal 里每次两行）；而交互式 bash **忽略 SIGTERM**，关机时 systemd 收不到响应只能等满默认 90 秒再 SIGKILL（`State 'stop-sigterm' timed out`）。用户体感就是「关机特别慢 + 屏幕一直在刷代码」。修法＝脚本自己常驻循环 + `Restart=on-failure` + `TimeoutStopSec=5`。",
+  "**`StandardInput=tty` 会让这个服务 11 ms 就被 SIGHUP 打死**：systemd 把 ttyGS0 设成服务进程的控制终端，而 USB 没插（无 DTR）时内核立刻给会话首进程发 HUP。这个 HUP 早于脚本里的任何 trap（`trap '' HUP` 也挡不住），实测 `code=killed, signal=HUP`、Duration 11ms。所以 unit 必须用 `StandardInput=null`，tty 由脚本自己开、交互 shell 用 `setsid` 放独立会话。**别用 TTYPath/TTYReset/TTYVHangup 那一套。**",
+  "**子进程不能前台等**：`( ... )` 或直接跑子 shell 时，bash 会推迟执行 trap，关机收到 SIGTERM 也退不出去，只能等 TimeoutStopSec 超时（实测 restart 打出 `Failed with result 'timeout'`）。改成 `( ... ) & child=$!; wait $child`——wait 是内建、可被信号立刻打断。实测 stop 从 5000 ms 降到 **34~57 ms**。",
+  "没有对端时子 bash 会被 HUP，而「作业被 Hangup」那条通知是**本脚本的 bash** 打到 stderr 的，`setsid ... 2>&1` 挡不住。要用 `( setsid ... 2>&1 ) 2>/dev/null`，否则每 10 秒在 journal 留一行。",
+]
+evidence = "自研"
+
+[[feature]]
+id = "F611"
+name = "首次设置收尾"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["unit", "userspace"]
+paths = ["usr/local/sbin/dby-finish-setup.sh", "etc/systemd/system/dby-finish-setup.service", "usr/local/libexec/matepad-wait-activity-manager"]
+units = ["dby-finish-setup.service"]
+mechanism = "桌面首次进入时做最后一步：应用 KWin 配置、桌面图标、输入法环境（不含 QT_IM_MODULE）。"
+usage = "自动，首启后一次。"
+verify = "桌面起来后 KWin 配置已生效；/etc/environment 里没有 QT_IM_MODULE=fcitx。"
+pitfalls = ["/etc/environment 里出现 QT_IM_MODULE=fcitx 会让键盘永不弹出（记忆铁律第 8 条）。"]
+evidence = "自研"
+
+[[feature]]
+id = "F612"
+name = "设备参数落盘"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["unit", "userspace"]
+paths = ["usr/local/sbin/dby-device-setup", "usr/local/sbin/matepad-device-setup", "etc/systemd/system/dby-device-setup.service", "etc/systemd/system/matepad-device-setup.service"]
+units = ["dby-device-setup.service", "matepad-device-setup.service"]
+mechanism = "序列号、面板型号、传感器标定等设备相关参数在这里落到 /var/lib/dby；换 rootfs 后重新生成。"
+usage = "自动。"
+verify = "/var/lib/dby/ 下参数文件存在且与 lsusb/sysfs 一致。"
+pitfalls = ["两个同名不同前缀的服务做同一件事（dby- 与 matepad-），是历史迁移遗留，只应保留一个（见 D5）。"]
+evidence = "自研 + 底座"
+
+[[feature]]
+id = "F613"
+name = "关键单元顺序编排"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["unit"]
+paths = ["etc/systemd/system/dby-late-bringup.service", "etc/systemd/system/dby-late-bringup.service.d/10-critical-order.conf"]
+units = ["dby-late-bringup.service"]
+mechanism = "把「必须早于桌面」的单元（笔、功放、传感器、UCM）串成一条 After 链，避免各自抢跑。"
+usage = "自动。"
+verify = "systemd-analyze critical-chain 里这些单元在 graphical.target 之前；无 ordering cycle 警告。"
+pitfalls = ["这是最容易造出环的地方：任何新增 Before= 都要 systemd-analyze verify 过一遍。"]
+evidence = "自研"
+
+[[feature]]
+id = "F614"
+name = "单元修补与去个人化"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["userspace"]
+paths = ["usr/local/sbin/dby-fix-units", "usr/local/sbin/dby-depersonalize"]
+units = []
+mechanism = "出包/首启时修上游单元里不适用于我们的字段（如 StateDirectory=、User= 被删后 root 建目录反复 chown），并抹掉构建者的个人信息。"
+usage = "构建期自动。"
+verify = "dpkg -V 只应报 depersonalize 改写的少数单元；/etc 下无构建者用户名。"
+pitfalls = [
+  "unit 里禁用 StateDirectory=（depersonalize 删 User= 后，root 建目录会反复 chown）。",
+  "「只刷两边都有的路径」策略会漏掉只在包里有的文件，这是历史事故来源之一。",
+]
+evidence = "自研"
+
+[[feature]]
+id = "F620"
+name = "脱敏的幂等性（重跑不许改坏发行版文件）"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["userspace"]
+paths = ["pkg/dby-sanitize", "pkg/check-clean-rootfs.sh", "pkg/mk-wash-rootfs.sh"]
+units = []
+mechanism = "把 /etc 下写死的家目录换成 __DBY_USER__，首启由 dby-firstboot 展开。替换模式由「原用户名」拼出，因此树里没有 uid>=1000 用户时必须整步跳过。"
+usage = "构建期自动；重跑前先 --dry-run。"
+verify = "check-clean-rootfs.sh 第 11 组：「无叠写占位符」「占位符只在白名单位置」「apparmor @{HOMEDIRS} 是上游原样」。"
+pitfalls = [
+  "**对一个已脱敏的树再跑一遍，SRC_USER 为空 → 模式退化成 /home/ → 每个含 /home/ 的文本文件都被插进占位符**（2026-11-29 事故：apparmor @{HOMEDIRS}、ibus peer、snap-confine profile、openal 示例路径，skel bookmarks 叠成 __DBY_USER____DBY_USER__）。",
+  "12 组自检当时全绿 —— 它们只问「还有没有个人信息」，不问「有没有改坏发行版文件」。幂等性必须自己验，不能靠「再跑一遍没报错」。",
+  "空跑分支必须排在「无用户名」判断之后，否则空跑永远打印「会改占位符」，把事故藏起来。",
+  "叠写 __DBY_USER____DBY_USER__ 只可能由重复脱敏产生，当指纹用；脚本开头 die，验收里 FAIL。",
+]
+evidence = "自研"
+
+[[feature]]
+id = "F621"
+name = "镜像 .sha256 的有效期（挂载即失效）"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["userspace"]
+paths = ["pkg/mk-cardimg.sh", "pkg/check-clean-rootfs.sh"]
+units = []
+mechanism = "mk-cardimg.sh 用 dd iflag=direct bs=8M 绕开 page cache 直接算镜像 sha256，作为交付校验值。"
+usage = "交付后用户 sha256sum -c 校验；验镜像必须 mount -o ro。"
+verify = "sha256sum -c 通过。不通过时先用 dumpe2fs -h 看超级块 Last mount time / Last write time：晚于 .sha256 的 mtime 就是「被挂载改过」，不是镜像坏。"
+pitfalls = [
+  "**以读写方式挂载一次就会改 ext4 超级块**（s_last_mount_time、s_mnt_count），卸载时写回，于是 23:20:46 算的哈希在 23:21:20 就失效了（2026-11-29 实测）。",
+  "内容判据不查哈希 —— e2fsck -fn 干净、check-clean-rootfs 0 FAIL 的镜像，sha 照样可能对不上。别为了「校验不过」去重打镜像。",
+  "要跑需要写盘的检查（e2fsck -f、resize2fs、装包），验完必须按同一个 iflag=direct 口径重算 .sha256。",
+]
+evidence = "自研"
+
+[[feature]]
+id = "F622"
+name = "账号改名收尾（GDM 自动登录 / 默认语言 / 用户目录）"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["unit", "userspace"]
+paths = ["usr/local/sbin/dby-user-fix", "etc/systemd/system/dby-user-fix.service", "etc/systemd/system/multi-user.target.wants/dby-user-fix.service"]
+units = ["dby-user-fix.service"]
+mechanism = """写卡 app 的「换用户名」做的是 usermod -l + mv /home/老名，另外几处跟着用户名/语言走的配置它不管，而且坏掉都不报错：① /etc/gdm3/custom.conf 的 AutomaticLogin 还是老名字 → 自动登录失败退回登录界面（语言也跟着掉回 C.UTF-8）；② /etc/default/locale（底片里是指向 ../locale.conf 的软链）没有 LANG → 整个桌面英文；③ ~/.config/user-dirs.dirs 八条全是 XDG_xxx_DIR="$HOME/" → 文件管理器侧栏的音乐/下载/图片点不进去；④ ~/.config/gtk-3.0/bookmarks 里还是 home/老名 的英文路径 → 侧栏多出一组点不开的英文条目。本服务是 oneshot，Before=gdm.service，每次开机按「当前真正的那个普通用户」（uid 1000~64999 且 shell 不是 nologin/false）把这几处摆正，耗时几毫秒。"""
+usage = "自动，每次开机。日志 /var/log/dby-user-fix.log（只在真动手时写行）。"
+verify = "systemctl status dby-user-fix（active exited）；localectl status 里 System Locale 是 zh_CN.UTF-8；grep ^AutomaticLogin /etc/gdm3/custom.conf 等于 /etc/passwd 里那个普通用户；grep XDG_ ~/.config/user-dirs.dirs 没有 \"$HOME/\" 空值。自检里有三条对应判据（语义判定，不看 md5）。"
+pitfalls = [
+  "**xdg-user-dirs-update 只会「保留已有值」**：坏成 \"$HOME/\" 之后正常跑一次不会修好，必须 --force（或先删文件）才重写。2026-11-30 现场就是靠 --force 才把八条改回 桌面/下载/图片/…。",
+  "**\"$HOME/\" 这种空值来自 C 语言环境**：xdg-user-dirs-update 拿不到译文就把目录名写成空字符串，八条全部指向家目录本身。所以「先有中文语言」和「用户目录正确」是同一件事的两面，镜像必须把 LANG 写死。",
+  "**/etc/default/locale 在底片里是指向 ../locale.conf 的软链**（11-27 起）：> /etc/default/locale 实际写的是 /etc/locale.conf，这反而正好 —— systemd 就是从 locale.conf 给所有服务和用户管理器设 LANG（改之前 systemctl --user show-environment 是 LANG=C.UTF-8）。但对**悬空**软链做重定向会报 \"Directory nonexistent\"，看着像目录没建。",
+  "**改完不会立刻作用于已登录的会话**：gdm 只在启动时读 custom.conf，LANG 只对之后新建的会话生效 —— 用户必须注销或重启才看得到中文桌面。",
+  "**gtk bookmarks 里还留着老名字的英文路径**（`file:///home/老名/Documents`）：真实目录早已是中文名，Nautilus 侧栏因此多出一整组英文条目（Documents/Music/Pictures/Videos/Downloads），点进去空空如也 —— 用户报的是「文件夹打不开」，但 `ls ~` 里目录是好的、`user-dirs.dirs` 也是好的，只有书签是死的。2026-11-30 在 hanhan 机器上清掉 5 条。`/etc/skel/.config/gtk-3.0/bookmarks` 那份也带绝对路径（写卡 app 把 `/home/alice` 全局替换成 `/home/hanhan` 的副作用），不清则每开一个新用户继承一串死链，所以模板里有 `^file:///home/` 就整份清空。判据：书签每条的 basename 若属于 XDG 英文默认名，对应目录必须真实存在。",
+]
+evidence = "自研。2026-11-30 刷 11-30c 镜像后现场复现：账号 hanhan(1001)、AutomaticLogin=alice、locale 无 LANG、user-dirs.dirs 八条 \"$HOME/\"。"

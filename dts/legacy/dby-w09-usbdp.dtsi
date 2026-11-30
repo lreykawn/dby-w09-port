@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-2.0-only AND BSD-3-Clause
+/* DBY-W09 USB-C: DisplayPort Alt Mode + HDMI/DP audio.
+ *
+ * Ported from svesnav/kubuntu-dby-w09 `usb/typec.dtsi` and
+ * `sound/q6afe-dp-stream.py` (7.0 tree).  The SoC side already exists in
+ * sm8250.dtsi — usb_1_qmpphy, i2c15 at 0x884000, mdss_dp and both PHY cells
+ * are declared there.  What was missing on this board was the wiring: the
+ * redriver, the AUX switch, the DP alt-mode VDO, the DP controller state and
+ * the supplies.
+ *
+ * NOT VERIFIED ON HARDWARE.  There was no USB-C to HDMI adapter available
+ * when this was written.  Everything below compiles into the DTB and the
+ * drivers are already built (CONFIG_DRM_MSM_DP=y, TYPEC_QCOM_PMIC=y,
+ * TYPEC_MUX_NB7VPQ904M=m, TYPEC_MUX_FSA4480=m, PHY_QCOM_QMP_COMBO=m), but
+ * "the dock lights up" is still an open question that needs a cable.
+ */
+
+#include <dt-bindings/phy/phy-qcom-qmp.h>
+
+/* QMP USB3/DP combo PHY.  Rail assignment follows sm8250-mtp.dts: 0.9 V on
+ * vdda-phy, 1.2 V on vdda-pll (this board calls the 1.2 V one wifi_l9a
+ * because UFS/WLAN share ldo9). */
+&usb_1_qmpphy {
+	status = "okay";
+	vdda-phy-supply = <&usbdp_l18a>;
+	vdda-pll-supply = <&wifi_l9a>;
+};
+
+/* NB7VPQ904M SS redriver at 0x1c, FSA4480 AUX switch at 0x43, both on the
+ * stock i2c15 bus.  Neither has an enable GPIO on this board; both are
+ * typec muxes driven by the TCPM through fwnode links. */
+&i2c15 {
+	status = "okay";
+	clock-frequency = <400000>;
+
+	redriver@1c {
+		compatible = "onnn,nb7vpq904m";
+		reg = <0x1c>;
+		vcc-supply = <&wifi_s4a>;
+		retimer-switch;
+		orientation-switch;
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				redriver_out: endpoint {
+					remote-endpoint = <&dby_connector_ss>;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+				redriver_in: endpoint {
+					remote-endpoint = <&usb_1_qmpphy_out>;
+					data-lanes = <0 1 2 3>;
+				};
+			};
+		};
+	};
+
+	fsa4480@43 {
+		compatible = "fcs,fsa4480";
+		reg = <0x43>;
+		vcc-supply = <&wifi_s4a>;
+		mode-switch;
+		orientation-switch;
+
+		port {
+			fsa4480_out: endpoint {
+				remote-endpoint = <&dby_connector_sbu>;
+			};
+		};
+	};
+};
+
+&usb_1_qmpphy_out { remote-endpoint = <&redriver_in>; };
+
+/* Two DP lanes at HBR2.  Enough for 2560x1440@60 through an HDMI bridge, as
+ * measured on the reference port. */
+&mdss_dp {
+	status = "okay";
+};
+
+&mdss_dp_out {
+	data-lanes = <0 1>;
+	remote-endpoint = <&usb_1_qmpphy_dp_in>;
+};
+
+&usb_1_qmpphy_dp_in { remote-endpoint = <&mdss_dp_out>; };
+
+/* DP audio.  The FE has to be listed after dai@0/dai@1 because ASoC indexes
+ * the &q6asmdai children by position; getting that order wrong shifts every
+ * PCM number and breaks the UCM profile.
+ *
+ * The AFE side needs no dt node: q6dsp registers the whole DAI table and
+ * DISPLAY_PORT_RX (104) simply has no per-port tuning to describe. */
+&q6asmdai {
+	dai@2 { reg = <MSM_FRONTEND_DAI_MULTIMEDIA3>; };
+};
+
+&sound {
+	mm3-dai-link {
+		link-name = "MultiMedia3";
+		cpu { sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA3>; };
+	};
+
+	displayport-dai-link {
+		link-name = "DisplayPort Playback";
+		cpu { sound-dai = <&q6afedai DISPLAY_PORT_RX>; };
+		platform { sound-dai = <&q6routing>; };
+		codec { sound-dai = <&mdss_dp>; };
+	};
+};

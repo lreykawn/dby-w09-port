@@ -1,0 +1,281 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# F7xx · 桌面集成（GNOME 46）
+#
+# 2026-11-28 底片从 Kubuntu 换成 Ubuntu GNOME 之后，凡是靠 KWin /
+# kscreen-doctor / PlasmaShell / KDE KCM 的条目都不成立了，已逐条标成
+# deprecated 并写明被谁取代。仍然生效的是与桌面环境无关的那些
+# （手电筒、EDID 恢复、硬件键盘检测、护眼）。
+
+[[feature]]
+id = "F701"
+name = "自动旋转"
+group = "F7"
+owner = "A"
+status = "active"
+layer = ["userspace", "unit"]
+paths = [
+  "usr/local/bin/matepad-autorotate",
+  "usr/local/bin/matepad-fix-docked-rotation",
+  "etc/xdg/autostart/matepad-fix-docked-rotation.desktop",
+]
+units = []
+mechanism = "GNOME 原生：mutter 自己消费 iio-sensor-proxy（F407，由 matepad-sensord 提供）的方向，再按 gsettings 的 org.gnome.settings-daemon.peripherals.touchscreen orientation-lock 决定跟不跟。matepad-autorotate 只是这个键的命令行开关，跟快速设置里那个旋转锁是同一个键。"
+usage = "快速设置里的旋转锁（唯一入口）；或 matepad-autorotate on|off|status。"
+verify = "转平板屏幕跟着转；matepad-autorotate status 返回 true/false。"
+pitfalls = [
+  "**原来是 KScreen/KWin 那套**：Plasma 5.27 靠 kscreen-doctor 改输出旋转，而它没有 autoRotatePolicy，所以当年是自己算方向。换 GNOME 后 kded5 不在，matepad-autorotate 点一下只会打印 KScreen daemon not running —— 2026-11-28 已改写成 gsettings 版。",
+  "orientation-lock 的语义是反的：true = 锁定当前方向，false = 自动旋转，写反就是「怎么转都不动」。",
+  "matepad-fix-docked-rotation（吸键盘后修正方向）读写的是 ~/.local/share/kscreen/control，GNOME 下没有这个目录，已从自启动里停用。",
+]
+evidence = "自研 / 底座脚本"
+
+[[feature]]
+id = "F702"
+name = "平板模式后端（loa-tabletd）"
+group = "F7"
+owner = "B"
+status = "deprecated"
+layer = ["userspace", "unit", "kcm"]
+paths = [
+  "usr/local/libexec/loa-tabletd",
+  "usr/local/bin/loa-tabletctl",
+  "etc/systemd/user/loa-tabletd.service",
+]
+units = ["loa-tabletd.service"]
+mechanism = "实现 org.loa.Tablet1 接口：托盘/平板模式切换、触控板手势、docked 状态；Plasma 5.27 的 KCM 通过它读写。"
+usage = "系统设置 → 平板；或 loa-tabletctl。"
+verify = "qdbus org.loa.Tablet1 有对象；切换模式后 UI 变化。"
+pitfalls = [
+  "接口与上游 Plasma 6 版一致，实现是重写的（5.27 缺 autoRotatePolicy）。",
+  "**必须在设置面板里勾选才激活** —— 自启链已按用户要求 DROP（F909），不要加回。",
+  "**GNOME 下整体不成立**：它调 kscreen-doctor 改屏幕方向，而 GNOME 没有 kscreen-doctor，mutter 自己消费传感器方向；自动亮度那部分也只是 org.matepad.AutoBright 的代理（那个服务 2026-11-29 已停用，改由 gsd-power 做）。这个后端不再启用。",
+]
+replaced_by = "GNOME 原生（mutter 自动旋转 + 电源面板自动亮度）；MatePad 设置（F720）已不再承担这两项"
+evidence = "CoWave Plasma 6 版接口 + 我们重写实现"
+
+[[feature]]
+id = "F703"
+name = "屏幕键盘自动弹"
+group = "F7"
+owner = "D"
+status = "deprecated"
+layer = ["userspace", "autostart"]
+paths = [
+  "usr/local/bin/matepad-osk-auto",
+  "etc/xdg/autostart/matepad-osk-auto.desktop",
+]
+units = []
+mechanism = "在会话里读 /run/matepad-typing（F704）判断有没有硬件键盘；有键盘就把 KWin 的 VirtualKeyboard enabled 关掉，拔掉再打开。"
+usage = "自动。"
+verify = "吸键盘后点输入框不弹键盘；拔掉后弹。"
+replaced_by = "F720（改用 GNOME 原生 OSK）"
+pitfalls = [
+  "不能靠「读 input 设备」直接判断 —— 会话进程没有权限；所以才拆成 typing-watch + osk-auto 两个。",
+  "D 档无源码，只能覆盖不能改。",
+  "**它设的是 org.kde.kwin.VirtualKeyboard**，GNOME 下没有这个接口。GNOME 46 用 org.gnome.desktop.a11y.applications screen-keyboard-enabled（maliit 由 gnome-shell 自己拉起，接硬件键盘时自动收起），该键已置 true；自启动已停用（2026-11-28）。",
+]
+evidence = "svesnav 二进制（snapshots/2026-11-24-preflash/tree）"
+
+[[feature]]
+id = "F704"
+name = "硬件键盘活动检测"
+group = "F7"
+owner = "D"
+status = "active"
+layer = ["userspace", "unit"]
+paths = ["usr/local/sbin/matepad-typing-watch", "etc/systemd/system/matepad-typing-watch.service"]
+units = ["matepad-typing-watch.service"]
+mechanism = "监听所有带字母键+空格的输入设备，把最后一次按键时间与设备名写进 /run/matepad-typing（每秒最多一次）。不记录按了什么键。"
+usage = "自动，供 F703 消费。"
+verify = "cat /run/matepad-typing 有「unix 时间 + 设备名」；打字后时间更新。"
+pitfalls = [
+  "它是「键盘守护」但不是键盘输入通道 —— 键盘输入仍走 KWin 原生，符合「禁止任何键盘守护」的约束。",
+]
+evidence = "svesnav 二进制（D 档）"
+
+[[feature]]
+id = "F705"
+name = "唤醒后托盘重排"
+group = "F7"
+owner = "D"
+status = "deprecated"
+layer = ["userspace", "autostart"]
+paths = ["usr/local/bin/matepad-tray-relayout", "etc/systemd/system/matepad-tray-relayout.service", "etc/systemd/system/suspend.target.wants/matepad-tray-relayout.service"]
+units = []
+mechanism = "oneshot：通过 PlasmaShell 脚本接口把面板厚度 +1 再改回，触发 tray 重新布局；解决唤醒后图标叠在一起。"
+usage = "自动（唤醒时）。"
+verify = "唤醒后托盘图标不重叠。"
+replaced_by = "F720（GNOME 没有这个问题）"
+pitfalls = [
+  "它是 oneshot，dby-repair 刻意不 start 它，否则每次 repair 都白重排一次面板。",
+  "走的是 qdbus org.kde.plasmashell /PlasmaShell 脚本接口，GNOME 下 plasmashell 不存在，整条链路失效；GNOME 的顶栏也没有「唤醒后图标叠在一起」这个问题。",
+]
+evidence = "svesnav 二进制（D 档）"
+
+[[feature]]
+id = "F706"
+name = "plasmashell 守护"
+group = "F7"
+owner = "D"
+status = "deprecated"
+layer = ["userspace", "autostart"]
+paths = ["usr/local/bin/matepad-plasmashell-guard", "etc/xdg/autostart/matepad-plasmashell-guard.desktop"]
+units = []
+mechanism = "plasmashell 崩溃后自动重启并恢复面板，避免黑桌面。"
+usage = "自动。"
+verify = "kill plasmashell 后几秒内自动回来。"
+replaced_by = "F720（GNOME Shell 由 systemd 管，不需要这个守卫）"
+pitfalls = [
+  "与 F606 看门狗功能重叠，两者同时启用会重复拉起（D4）。",
+  "它靠 pgrep ksmserver 判断会话还没结束，GNOME 下没有 ksmserver，每次登录都会立刻 exit 0 —— 纯粹白跑一个进程，自启动已停用（2026-11-28）。",
+]
+evidence = "svesnav 二进制（D 档）"
+
+[[feature]]
+id = "F707"
+name = "KWin 配置落地"
+group = "F7"
+owner = "A"
+status = "deprecated"
+layer = ["userspace", "config"]
+paths = [
+  "usr/local/libexec/matepad-apply-kwinrc",
+  "etc/xdg/kwinrc",
+  "etc/xdg/kdeglobals",
+  "etc/skel/.config/powermanagementprofilesrc",
+]
+units = []
+mechanism = "把触屏手势、窗口贴边、输入法策略等写进 kwinrc；首启与升级时应用一次，用户后续改动不被覆盖。"
+usage = "自动；改坏了 matepad-apply-kwinrc --force 重铺。"
+verify = "kreadconfig5 --file kwinrc 与仓库里的值一致。"
+replaced_by = "F720（GNOME 的设置走 gsettings/dconf）"
+pitfalls = [
+  "只能在值缺失时写，不能每次开机都覆盖，否则用户设置会被重置。",
+  "kwinrc / kdeglobals 在 GNOME 下没人读；等价的窗口贴边与触摸手势由 mutter 的 gsettings 管（org.gnome.mutter.*、org.gnome.desktop.wm.*），要改就写 dconf 默认值，不要再走 kwinrc。",
+]
+evidence = "自研"
+
+[[feature]]
+id = "F708"
+name = "护眼模式"
+group = "F7"
+owner = "A"
+status = "active"
+layer = ["userspace"]
+paths = ["usr/local/bin/dby-eyecare"]
+units = []
+mechanism = "低亮度 + 色温偏移的组合，比 Night Color 更激进，用于夜间阅读。"
+usage = "命令行 dby-eyecare on|off。"
+verify = "开启后屏幕明显偏暖；关掉恢复。"
+pitfalls = ["与 F406 色温跟随叠加会过暖，二者只能留一个主导。"]
+evidence = "自研"
+
+[[feature]]
+id = "F709"
+name = "手电筒"
+group = "F7"
+owner = "D"
+status = "active"
+layer = ["userspace", "udev", "desktop"]
+paths = [
+  "usr/local/bin/matepad-flashlight",
+  "etc/udev/rules.d/61-matepad-flashlight.rules",
+  "usr/share/applications/matepad-flashlight.desktop",
+]
+units = []
+mechanism = "把后摄闪光 LED（PM8150L flash 块，white:flash）切到 torch 常亮；udev 规则给桌面用户写权限。"
+usage = "桌面图标「手电筒」或 matepad-flashlight toggle|on|off|status。"
+verify = "ls /sys/class/leds/white:flash 可写；开启后常亮。"
+pitfalls = ["torch 常亮会发热，驱动/硬件有超时保护时会被自动关掉。"]
+evidence = "svesnav 二进制（D 档）"
+
+[[feature]]
+id = "F710"
+name = "外接屏 EDID 丢失恢复"
+group = "F7"
+owner = "D"
+status = "active"
+layer = ["userspace", "unit"]
+paths = ["usr/local/sbin/matepad-dp-recover", "etc/systemd/system/matepad-dp-recover.service"]
+units = ["matepad-dp-recover.service"]
+mechanism = "7.x 的 MSM 驱动有时让已连接的口没有 EDID；只针对这一种情况重试，最多 3 次、间隔 30 s，绝不强设模式或套用旧 EDID。"
+usage = "自动。"
+verify = "插上外接屏若没出图，30 s 内应自己恢复；journalctl -u matepad-dp-recover 有重试记录。"
+pitfalls = ["它是「重试」不是「修复」：redriver 或 AUX 真坏时它只会重试三次然后放弃。"]
+evidence = "svesnav 二进制（D 档）"
+
+[[feature]]
+id = "F719"
+name = "外观换皮（Orchis + Papirus，可选）"
+group = "F7"
+owner = "D"
+status = "active"
+layer = ["userspace"]
+paths = ["usr/local/sbin/dby-theme-orchis"]
+mechanism = "订单里那句「Kubuntu 包小但桌面不好看」是实测结果，不是错觉：出货镜像是 KubuntuLight 配色 + Breeze 图标 + Kubuntu 壁纸，这套皮肤就是 2015 年的样子。Plasma 5.27 本身不弱，换成 Orchis（Adwaita 风格：浅色、圆角、细边框、细滚动条）+ Papirus 图标 + 顶部面板，观感能到 Ubuntu GNOME 的八成。脚本 idempotent：主题已在就只补写配置，没网就退出 2 不动任何东西。"
+usage = "手动（不自动跑，要联网下主题）：`sudo dby-theme-orchis [用户名]`。加 `--no-icons` 跳过 Papirus，省 232 MB。跑完自动重启 plasmashell。"
+verify = "`grep ColorScheme ~/.config/kdeglobals` 应为 Orchis；`grep Theme ~/.config/kdeglobals` 应为 Papirus；`qdbus org.kde.plasmashell /PlasmaShell evaluateScript 'print(panels()[0].location)'` 应为 top。回滚：`cp -a ~/.config-backup-*/. ~/.config/`。"
+pitfalls = [
+  "体积代价不在主题上而在图标上：Orchis 全家只有 7.4 MB（plasma 4.9M + aurorae 0.8M + 壁纸 1.7M），Papirus 却是 232 MB（Papirus 210M + Dark 22M）。要小就用 --no-icons 或换 Tela-circle（约 40 MB）。",
+  "Orchis 的 look-and-feel defaults 里写的是 widgetStyle=kvantum、Icons=Tela-circle、cursorTheme=Vimix——这三个我们都没装，照抄会变成无样式控件 + 缺图标。必须改写 Breeze / Papirus / breeze_cursors。",
+  "`plasma-apply-lookandfeel` 在这台机器上跑不通：它会调 xrdb/xsetroot，Wayland 会话下报 Can't open display ''，配置一个字都没写。要么用 QT_QPA_PLATFORM=offscreen，要么直接 kwriteconfig5 手写键（本脚本走后者）。",
+  "面板位置只能用 Plasma 脚本 API 改（`panels()[i].location='top'`），没有 `[PlasmaViews]` 段可改——5.27 把它放在 `[Containments][N]` 的 location=3，直接改文件容易改坏。",
+  "KWin 的 /Screenshot 接口对非 Wayland 客户端一律 NoAuthorized，spectacle 走 portal 又超时；kmsgrab 对 msm 驱动报 No usable planes。这台机器**没法远程截图**，验证只能看配置文件或让用户自己看。",
+]
+evidence = "2026-11-28 真机：<user>@<device> 上跑通，ColorScheme=Orchis / Icons=Papirus / 装饰 Aurorae Orchis / 面板 loc=top h=46 / 壁纸 Orchis；plasmashell restart 后 active 无异常。"
+
+
+[[feature]]
+id = "F720"
+name = "MatePad 设置（统一设置入口）"
+group = "F7"
+owner = "A"
+status = "deprecated"
+layer = ["userspace", "desktop"]
+paths = [
+  "usr/local/lib/matepad/matepad-settings.py（2026-11-29 已删）",
+  "usr/share/applications/matepad-settings.desktop（2026-11-29 已删）",
+]
+units = []
+mechanism = "1 个 GTK4/libadwaita 单窗口，把 GNOME 没有的平板设置项自己画一遍。**2026-11-29 已删除**（用户两次要求「不要 matepadsettings」），前后经过两轮：先交出自动亮度（→ 设置 ▸ 电源 ▸ 自动屏幕亮度）、自动旋转（→ 快速设置旋转锁）、亮度与电量（→ 电源面板）、笔状态（→ 蓝牙页）；再把剩下两项各自归位 —— 充电上限做进电源面板新增的「电池保养」分组（改 g-c-c 源码，见 F721），配对新笔发现根本不需要界面（笔从磁吸取下即由 F109 自动配对并把 bond 收尾成纯 LE，手动工具 dby-pen-pair 只作换新笔兜底）。删掉后抽屉里少一个图标，两项功能一个没少。"
+usage = "已删除。充电上限 → 设置 ▸ 电源 ▸ 电池保养；配对新笔 → sudo dby-pen-pair（换新笔才用）。"
+verify = "设备上 `ls /usr/local/lib/matepad/matepad-settings.py` 应为 No such file；抽屉里没有「MatePad 设置」；自检的「平板设置」段只报补丁二进制与 hold 两条 OK。"
+replaced_by = "F721（充电上限进电源面板）+ F109（配对全自动，不需要界面）"
+pitfalls = [
+  "**设置项只要 GNOME 有，就不许再抄一份**（2026-11-29 用户原话「这不应该，尽可能把所有设置都融合进系统设置，不要另开」）：自动亮度曾经两边各一个开关 —— GNOME 电源面板的 `als_row` 和这个应用的 SwitchRow，而前者被我们自己用 dconf 锁成 false，用户点系统那个没反应、点这里才有用。判断标准：**设置 ▸ 电源 / 显示 / 蓝牙 里已经有的，直接删掉自己那份**；做「镜像开关」必然不同步。",
+  "**别指望把它塞进系统设置**：46 没有插件机制，硬写 desktop 的 X-GNOME-Settings-Panel 只会出现在应用菜单里。要做真面板得改 gnome-control-center 源码重编（那才是 F721 走的路）。",
+  "**笔配对不能改用系统蓝牙面板**：笔广播时不带「可被发现」标志、也不报名字，列表永远是空的（dby-pen-pair 的注释里有实测）。但**也不需要专门的配对界面** —— 日常路径（取下即连、断开回扫、陈旧 LTK 自愈、新 bond 收尾成纯 LE）全在守护进程 F109 里，2026-11-29 已把「配对新笔」按钮从蓝牙页撤掉。",
+  "**别给这支笔写「按住笔身键」**（2026-11-29 用户纠正）：笔身上没有任何按键，唤醒靠从磁吸上取下这个动作。这条文案从 dby-pen-pair 的注释一路抄进配对窗、设置应用和蓝牙面板按钮，全错，已全改。",
+  "改 gsettings 必须带 HOME=/home/alice：sudo setpriv --reuid=1000 只换 uid 不换 HOME，会写进 /root/.config/dconf，看着「改了没反应」。",
+  "**写充电上限曾经每次都要输密码 —— 已改成活动会话免密**（2026-11-29 用户报「点什么都还是 100%」后修）：原来没给 `matepad-charge-limit` 写 polkit action，pkexec 落到默认的 `org.freedesktop.policykit.exec`，弹「需要认证」要密码；不输就返回 127，`refresh_charge_limit()` 把下拉刷回 100 —— **看起来像手指点不中，实际下拉已经跳到目标值了**。现在有 `org.matepad.charge-limit.policy`（`allow_active=yes` + `exec.path` annotation，与 pen-pair 同策略），见 F402。**排查时别拿 ssh 里起的 g-c-c 当证据**：那种实例的 audit session 不是图形会话，pkexec 一定因缺 agent 返回 127（`Error creating textual authentication agent: ... /dev/tty`），会把你引向「命令不存在」的错误结论。正确测法 `systemd-run --user --scope -- gnome-control-center power`，`/proc/PID/sessionid` 要与 gnome-shell 一致。",
+  "**笔配对窗口是 PyQt5**（usr/local/lib/matepad/pen-pair-ui.py，251 行），需要 python3-pyqt5 —— 2026-11-28 发现这台机器上根本没装，点「配对」只会 ModuleNotFoundError。已补装（连带 libqt5designer5/help5/test5t64/sip，共 5 个包）。想彻底去掉这个依赖就把配对逻辑并进本应用（GTK4），但 dby-pen-pair 要 root，内嵌得走 pkexec，值得单独做一次。",
+  "同一批清理里删掉了 KDE 的东西：systemsettings / kde-config-fcitx5 / kde-cli-tools 三个包（连带 4 个设置条目），以及 kcm_trash / kbd-layout-viewer5 / gnome-system-monitor-kde 三个 desktop。kdialog 和 qml-module-org-kde-qqc2desktopstyle 不能删 —— 底座 matepad-dby-w09 的 Depends 里有它们。",
+  "**`dby-selfcheck` 要对齐桌面环境，不能只删 KDE 包**：删完之后它还在查 kcm_matepad_autobright.so / kcm_matepad_tablet.so / Plasma 的 OSD QML，每台机器稳定报三条假红（一条还提示去重启 plasma-plasmashell）。真问题会被淹掉。判断「有没有 Plasma」要用 `[ -x /usr/bin/plasmashell ]`，**不能**用 `[ -d /usr/share/plasma ]` —— 包删了目录还留着 plasmoids 残留，判断会一直为真。另外自动模式的 `last_pct=0` 是正常值（那是手动模式的记忆），不该报「亮度记忆极限」。",
+  "**改自检要在源码上改**：上一轮是直接在设备上打补丁（patch-selfcheck-kcm.py 改 /usr/local/sbin/dby-selfcheck），源码 layer 里还是旧的。下次推源码版就把补丁冲掉了，恶警告全回来 —— 2026-11-28 实际踩过。补丁脚本现在支持传路径参数，先 patch `dist/pkg/layer/usr/local/sbin/dby-selfcheck` 再推。脚本里那个 `printf '...\\n'''` 的收尾单引号会被 Python 三引号吞掉（连续两个坑了），要用双引号版。",
+]
+evidence = "自研；取代 F702 的 KDE KCM 前端（2026-11-28）"
+
+[[feature]]
+id = "F721"
+name = "GNOME 电源面板里的「电池保养 / 充电上限」"
+group = "F7"
+owner = "A"
+status = "active"
+layer = ["desktop"]
+paths = [
+  "usr/share/dby-w09-extra/overrides/usr/bin/gnome-control-center（包里那份，postinst 盖到 /usr/bin；md5 fab0fa2e）",
+  "tools/gnome-panel/patch-power.py + deploy.sh + rollback.sh + README（打补丁与重建流程；源码在设备 ~/gcc-src/gnome-control-center-46.7）",
+]
+units = []
+mechanism = "gnome-control-center 46 没有第三方面板机制，只能改源码重编：在 `panels/power/cc-power-panel.c` 的电池分组下加一个「充电上限」AdwComboRow（50/60/70/80/90/100，100=不限），改动走 `pkexec matepad-charge-limit N` 写 `/sys/module/dby_chg/parameters/limit_pct`；内核没有这个参数时整组自己隐藏。编译要点两个坑：① `-Dc_args` 里的引号会被 meson 的 shell 解析吃掉，`-DSSHD_SERVICE` 那两个宏必须写进顶层 meson.build 的 `add_project_arguments`；② 面板头文件要 `#include <shell/cc-panel.h>` 而不是相对路径。"
+usage = "设置 ▸ 电源 ▸ 电池保养 ▸ 充电上限。"
+verify = "下拉里选择后弹一次 polkit 授权，`cat /sys/module/dby_chg/parameters/limit_pct` 跟着变；取消授权时下拉回滚到真实值。"
+pitfalls = [
+  "**它走的是 overrides 通道，不是 `usr/bin`**（2026-11-29）：`gnome-control-center` 是发行版包拥有的路径，直接把同名文件放进 deb 的 `usr/bin` 会被 dpkg 判成 `trying to overwrite ... which is also in package`，装都装不进去。正确做法是放进 `/usr/share/dby-w09-extra/overrides/usr/bin/` 并在 postinst 的 `apply_overrides()` 表里登记（mk-extra.sh 的 `OVR_EXTRA` 一行搞定），再往 DEBIAN/triggers 加 `interest-noawait /usr/bin/gnome-control-center` —— 这样 apt 升级 g-c-c 之后触发器会把我们这份盖回去。",
+  "**换底片后要验三件**：① `md5sum /usr/bin/gnome-control-center` 是补丁版；② `ls /usr/share/dby-w09-extra/overrides/usr/bin/` 有那份二进制；③ 设置 ▸ 电源里能看到「电池保养」。`dby-selfcheck` 的「平板设置」段已经在查前两件（grep 二进制里的「电池保养」+ apt-mark hold）。",
+  "**必须 apt-mark hold gnome-control-center**：这是被替换的系统二进制，apt 一升级就冲掉。`dpkg -V gnome-control-center` 会一直报 `/usr/bin/gnome-control-center` md5 不符，这是预期的。",
+  "**备份必须校验 md5**：`deploy.sh` 早期只判「备份文件存在不存在」，于是把上一版编出来的二进制当成原版存进 `/root/gnome-control-center.stock`，`rollback.sh` 就成了「从一个改过的版本换到另一个改过的版本」，看起来回滚成功其实没有（2026-11-29 实际踩到）。现在两份脚本都会比对原版 md5 `00154d42…`，不符直接拒跑；原版 deb 留在 `/root/gnome-control-center_46.7-0ubuntu0.24.04.6_arm64.deb`。",
+  "**别再开独立面板**：第一版是新增 `panels/matepad/` 一个「MatePad」栏，把配对和充电上限塞在一起；该方案已弃用。充电上限归电源、配对归蓝牙（后来发现配对根本不需要界面），独立栏已删。",
+  "**蓝牙页那个「配对新笔」按钮已撤**（2026-11-29）：笔从磁吸取下就由守护进程 F109 自动配对，日常用不到；换新笔用 `sudo dby-pen-pair`。补丁脚本 `patch-bluetooth.py` 一并删除，蓝牙面板源码已还原成上游原样。",
+]
+evidence = "2026-11-29 设备上编 46.7-0ubuntu0.24.04.6（704 个目标全过），二进制 md5 见 CHANGELOG；冒烟 power/bluetooth 各跑 5 s 无 stderr"

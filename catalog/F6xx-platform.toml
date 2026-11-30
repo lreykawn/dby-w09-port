@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# F6xx · 平台与发行机制（第二批登记）
+#
+# 这些不是"功能"，但没有它们，上面 70 个功能装不上、跑不起来。
+# 之前从来没登记过，属于典型的"账外资产"。
+
+[[feature]]
+id = "F615"
+name = "软件源与信任链"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["config"]
+paths = [
+  "etc/apt/sources.list.d/matepad.sources",
+  "etc/apt/preferences.d/matepad",
+  "usr/share/keyrings/matepad-archive-keyring.asc",
+  "usr/share/matepad/version",
+  "usr/share/matepad/device-files/manifest.txt",
+  "usr/share/matepad/device-files/firmware.txt",
+]
+units = []
+mechanism = "加一个 svesnav 的 apt 源并用本地 keyring 验签；preferences.d 钉住优先级，防止 apt upgrade 把移植层的实现文件退回旧版（曾因 47 个文件被登记成 conffile 而整层回退）。"
+usage = "自动。apt policy matepad-dby-w09 可看钉住的版本。"
+verify = "apt-get -s upgrade 不应计划降级 matepad-* 或 dby-w09-*。"
+pitfalls = [
+  "preferences 的 Pin 值调低 = 一次 upgrade 回到解放前，而且是静默的。",
+  "keyring 过期/换钥会让 apt update 直接失败，表现为「整个源不可用」，不是单包问题。",
+]
+evidence = "底座包内；版本 1.39-dby1"
+
+[[feature]]
+id = "F616"
+name = "实时调度权限"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["config"]
+paths = [
+  "etc/security/limits.d/26-matepad-realtime.conf",
+  "etc/systemd/system/user@.service.d/matepad-realtime.conf",
+  "etc/systemd/user.conf.d/matepad-realtime.conf",
+]
+units = []
+mechanism = "给桌面用户放开 rtprio / memlock 上限，并把 LimitRTPRIO 注入 user manager —— 音频与笔的低延迟依赖这个，缺了会表现为爆音、笔迹延迟。"
+usage = "自动。ulimit -r 应为非 0。"
+verify = "ulimit -r 与 ulimit -l 在桌面会话里不为 0；systemd-analyze --user 无权限告警。"
+pitfalls = [
+  "只改 limits.d 不改 user@.service.d 是无效的：用户级 systemd 不继承 PAM 的 limits。",
+]
+evidence = "底座包内"
+
+[[feature]]
+id = "F617"
+name = "固件导出与内核应用"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["userspace"]
+paths = [
+  "usr/local/sbin/dby-firmware",
+  "usr/local/sbin/dby-firmware.sh",
+  "usr/local/sbin/dby-apply-kernel",
+  "usr/local/sbin/dby-rproc-start",
+  "usr/local/sbin/dby-selfcheck-boot",
+  "usr/lib/matepad/linux-boot/Image.gz",
+  "usr/lib/matepad/linux-boot/sm8250-huawei-dby-w09.dtb",
+  "usr/lib/matepad/linux-boot/dtbo.img",
+  "usr/lib/matepad/linux-boot/ramdisk-payload.img",
+  "usr/lib/matepad/linux-boot/cmdline.txt",
+  "usr/lib/matepad/linux-boot/SHA256SUMS",
+  "usr/lib/matepad/linux-boot/release.txt",
+]
+units = []
+mechanism = "首次从鸿蒙分区把 79 个签名固件导出到 /lib/firmware（镜像本身不带）；dby-apply-kernel 把新 itb 铺到槽里；dby-rproc-start 拉起 ADSP/SDSP。"
+usage = "自动（首启）；出问题 sudo dby-firmware 可重跑。"
+verify = "/lib/firmware/qcom/sm8250/huawei/dby-w09 文件数与 firmware.txt 一致；dmesg 无 firmware load failed。"
+pitfalls = [
+  "固件必须从设备自己导，不能打进镜像（华为签名，无再分发许可）。",
+  "导完之后 rproc 没起 = 音频/传感器/相机全哑，但各自服务可能显示正常。",
+]
+evidence = "自研；dist/pkg/dby-firmware.sh"
+
+[[feature]]
+id = "F618"
+name = "预检回执与依赖补装"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["userspace"]
+paths = [
+  "usr/local/sbin/dby-preflight",
+  "usr/local/sbin/dby-extras.sh",
+  "dby-extras.sh",
+  "/dby-extras.sh",
+  "etc/modules-load.d/dby-modules.conf",
+  "usr/local/sbin/dby-asuser",
+  "usr/local/sbin/dby-data",
+]
+units = []
+mechanism = "装完立刻跑一遍断言（三个包 install ok installed、modules.dep 在、p1 label 是 LINUX70ROOT），结果写回执 JSON；dby-extras.sh 有网时补装 Recommends。"
+usage = "自动（写卡/首启）。回执在 /data/local/tmp/dby-preflight.json。"
+verify = "回执里三项全 ok；缺依赖时是显式 WARN 而不是静默。"
+pitfalls = [
+  "dpkg -i 部分失败也返回 0，所以只能看 dpkg-query 的状态，不能看退出码。",
+  "底座把 13 项依赖降成 Recommends，缺了功能哑但不阻塞安装 —— 这正是需要 preflight 的原因。",
+  "`dby-extras.sh` 有三个副本：pub 仓 `deploy/rootfs/dby-extras.sh`（版本依据）、`~/src/k72/dist/pkg/aux/`（打包源）、设备 `/usr/local/sbin/`。**改一处必须同步三处并 md5 对齐**（2026-11-29 才把它纳入版本管理，此前 dist 不是 git 仓库、这脚本没有任何版本痕迹）。改完先 `sh -n`：它在首启时跑，语法错＝整层静默不生效，日志只有一行 `Syntax error`。",
+]
+evidence = "自研；PORT-MATRIX 0.5 节记录的四个静默缺口"
+
+[[feature]]
+id = "F619"
+name = "包内簿记（layer.md5 与 overrides）"
+group = "F6"
+owner = "A"
+status = "active"
+layer = ["package"]
+paths = [
+  "usr/share/dby-w09-extra/layer.md5",
+  "usr/share/dby-w09-extra/overrides",
+]
+units = []
+mechanism = "包内记录 L3 静态文件的 md5 与 D 档覆盖件的副本；postinst 按 dst|src|mode 表把 overrides 铺到原位，出包时用 layer.md5 反查被改动。"
+usage = "自动。校验：cd / && md5sum -c /usr/share/dby-w09-extra/layer.md5。"
+verify = "md5sum -c 全 OK；overrides 里每个文件都能在 postinst 表里找到对应行。"
+pitfalls = [
+  "只把文件放进 overrides/ 而没进 postinst 表 = 永远不生效（回鸿蒙的修复就这样白过一轮）。",
+  "包根下还多装了一份 /dby-extras.sh（打包路径写错，不是有意为之），应在下一版删掉。",
+]
+evidence = "mk-extra.sh 的 OVR_EXTRA 与 OVREOF 机制"

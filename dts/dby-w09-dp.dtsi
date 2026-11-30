@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-2.0-only AND BSD-3-Clause
+/* DBY-W09 USB-C DisplayPort Alt Mode.
+ *
+ * Wiring copied verbatim from svesnav/kubuntu-dby-w09 `usb/typec.dtsi`
+ * (measured working on his 7.0 tree): PM8150B TCPM already lives in
+ * board.dts, NB7VPQ904M redriver at i2c15/0x1c, FSA4480 AUX switch at
+ * i2c15/0x43, two lanes at HBR2.
+ *
+ * DP AUDIO IS NOT IN THIS FILE.  Its dai-link lives in board.dts next to the
+ * other PCMs, because ASoC indexes the &q6asmdai children by position: a dai
+ * link declared out of order renumbers every PCM and breaks the UCM profile.
+ * It was held back until mdss_dp was seen binding here, for a good reason --
+ * a dai-link whose codec never probes takes the whole sound card down,
+ * speakers and microphones included (seen on 2026-11-23).
+ *
+ * The one non-DT prerequisite: none, in the end.  sm8250.dtsi puts
+ * phy@88e8000, displayport-controller@ae90000 and display-controller@ae01000
+ * in a dependency cycle, fw_devlink prints "Fixed dependency cycle(s)" and
+ * drops the ordering links, and every piece still reaches probe.  What must
+ * be watched instead is an aux_bridge stuck in deferred-probe: the
+ * redriver/fsa4480 register one via `orientation-switch`, and if it never
+ * gets a drm_bridge the regulator late-cleanup kills panel-iovcc/vsp/vsn
+ * about 20 s into boot.  See dist/RESEARCH-DP-BLACKSCREEN-2026-11-23.md.
+ */
+
+&i2c15 {
+	status = "okay";
+	clock-frequency = <400000>;
+
+	redriver@1c {
+		compatible = "onnn,nb7vpq904m";
+		reg = <0x1c>;
+		vcc-supply = <&wifi_s4a>;
+		retimer-switch;
+		orientation-switch;
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				redriver_out: endpoint {
+					remote-endpoint = <&dby_connector_ss>;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+				redriver_in: endpoint {
+					remote-endpoint = <&usb_1_qmpphy_out>;
+					data-lanes = <0 1 2 3>;
+				};
+			};
+		};
+	};
+
+	fsa4480@43 {
+		compatible = "fcs,fsa4480";
+		reg = <0x43>;
+		vcc-supply = <&wifi_s4a>;
+		mode-switch;
+		orientation-switch;
+
+		port {
+			fsa4480_out: endpoint {
+				remote-endpoint = <&dby_connector_sbu>;
+			};
+		};
+	};
+};
+
+/* phy -> redriver stays here: it is already in the DTB that boots today, and
+ * the redriver <-> phy cycle it closes is one fw_devlink has been resolving
+ * happily for several boots.
+ *
+ * phy -> mdss_dp and mdss_dp -> phy do NOT belong here.  They are the edges
+ * that close a *new* cycle around mdss_dp, and mdss_dp sets
+ * suppress_bind_attrs, so once fw_devlink drops its ordering links nothing
+ * can prod it back out of the deferred queue -- dark panel, live system
+ * (measured 2026-11-23).  Both live in opt-in dby-w09-dp-links.dtsi. */
+&usb_1_qmpphy_out { remote-endpoint = <&redriver_in>; };
+
+&mdss_dp {
+	status = "okay";
+};
+
+&mdss_dp_out {
+	data-lanes = <0 1>;
+};

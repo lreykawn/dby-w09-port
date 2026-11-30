@@ -1,0 +1,313 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# F9xx · 残留、实验与调试
+#
+# 这一组全是「还在包里，但已经不是最佳路径」的东西。
+# 之所以要登记，是因为它们会和生效实现抢资源、抢名字、抢顺序 ——
+# 不登记就会在排查时被当成"另一份正常的实现"，白查半天。
+#
+# status:
+#   conditional  装了，但被条件挡住，不生效
+#   deprecated   已被取代，未启用（待清理）
+#   experimental 实验特性，默认不启用
+#   debug        调试工具，不该出现在发行镜像里
+
+[[feature]]
+id = "F901"
+name = "安卓触摸桥（linux70-touch / binderfs）"
+group = "F9"
+owner = "D"
+status = "conditional"
+layer = ["userspace", "unit"]
+paths = [
+  "etc/systemd/system/linux70-touch.service",
+  "etc/systemd/system/linux70-touch.service.d/99-disabled-by-dby.conf",
+]
+units = ["linux70-touch.service"]
+mechanism = "原本靠 binderfs 把鸿蒙的触摸守护搬过来用；我们的内核没有 /dev/thp，所以被 ConditionPathExists=/dev/thp 挡掉。镜像里只有 unit 与禁用 drop-in，脚本本体（/usr/local/lib/linux70-touch/）**从来没装进去** —— 2026-11-27 闸 2 查出旧登记写着两个不存在的路径。"
+usage = "不生效。"
+verify = "systemctl status linux70-touch 应为 inactive (dead)，且原因是 condition failed —— 这是**正常**状态。"
+replaced_by = "F103"
+pitfalls = [
+  "看到它 inactive 不要当故障修。",
+  "真要删，必须连 99-disabled-by-dby.conf 一起删，否则底座包升级会把 service 又装回来。",
+]
+evidence = "底座包；dby-w09-extra 的 drop-in 禁用它"
+
+[[feature]]
+id = "F902"
+name = "底座笔服务 matepad-pen-bluez（已停用）"
+group = "F9"
+owner = "D"
+status = "deprecated"
+layer = ["userspace", "unit"]
+paths = [
+  "usr/local/lib/matepad-pen/matepad-pen-bluez.py",
+  "etc/systemd/system/matepad-pen-bluez.service",
+]
+units = ["matepad-pen-bluez.service"]
+mechanism = "svesnav 时代处理 BLE 的那半边：把笔的 BLE HID 数据往触摸驱动里灌，与现行 matepad-pen 读同一个 hidraw。配对那半边（pen-pair）仍然有用，已独立登记为 F109。"
+usage = "不应启用。"
+verify = "`systemctl is-enabled matepad-pen-bluez` 应为 disabled，且 /etc/systemd/system/multi-user.target.wants/ 下没有它。"
+replaced_by = "F104"
+pitfalls = [
+  "严重：这是最危险的残留：它和 F104 争同一个设备，而且**服务起来也不会报错**。",
+  "dby-repair 的期望清单里没有它，所以它不会自动被拉起，但底座若自带 wants 链就会冲突。",
+  "2026-11-27 闸 2 查实：镜像里它**确实没有**真实 wants 软链，只有 /var/lib/systemd/deb-systemd-helper-enabled/ 下的历史记录 —— 即「装了、没启用」。文件来自底座包（matepad-dby-w09），mk-extra 的 DROP 只作用于 extra 包，删不掉它。",
+]
+evidence = "底座包；snapshots/2026-11-24-preflash/tree；2026-11-27 镜像 tar -tv 实测"
+
+[[feature]]
+id = "F903"
+name = "底座旧 UCM（Huawei-MatePad-11-DBY-W09）"
+group = "F9"
+owner = "D"
+status = "deprecated"
+layer = ["ucm"]
+paths = [
+  "usr/share/alsa/ucm2/conf.d/sm8250/Huawei-MatePad-11-DBY-W09.conf",
+  "usr/share/alsa/ucm2/conf.d/sm8250/Huawei-MatePad-11-DBY-W09-HiFi.conf",
+]
+units = []
+mechanism = "ALSA 按 card model 找 UCM；当年 dts 的 model 是 Huawei-MatePad-11-DBY-W09，后来改成 DBY-W09，这套就永不命中。"
+usage = "不生效。"
+verify = "cat /proc/asound/cards 的 name 是 DBY-W09；alsaucm -c hw:0 list 用的是 DBY-W09.conf。"
+replaced_by = "F203"
+pitfalls = ["两套 UCM 同时存在时，改错那份会「改了没反应」，而且不会报错。"]
+evidence = "board.dts:1208 model = \"DBY-W09\""
+
+[[feature]]
+id = "F904"
+name = "nt36523-thp 的 modprobe 残留"
+group = "F9"
+owner = "A"
+status = "deprecated"
+layer = ["config"]
+paths = ["etc/modprobe.d/nt36523-thp.conf"]
+units = []
+mechanism = "给已不存在的 nt36523_thp 模块准备的参数（managed/settle_ms/edge_px…），模块本身已被 n9z 取代。"
+usage = "不生效。"
+verify = "modinfo nt36523_thp 应报找不到；lsmod | grep nt36523 为空。"
+replaced_by = "F103"
+pitfalls = ["留着无害但会误导排查（以为触摸参数在管这个文件）。"]
+evidence = "dby-w09-extra 包内"
+
+[[feature]]
+id = "F905"
+name = "键盘三件套（dby-keyboard / vkbd-autoshow / pen-watch）"
+group = "F9"
+owner = "A"
+status = "deprecated"
+layer = ["userspace", "unit"]
+paths = [
+  "usr/local/bin/dby-keyboard",
+  "usr/local/libexec/dby-vkbd-autoshow",
+  "usr/local/libexec/dby-pen-watch",
+  "usr/share/applications/dby-keyboard.desktop",
+  "etc/systemd/user/dby-vkbd-autoshow.service",
+  "etc/systemd/system/dby-pen-watch.service",
+]
+units = ["dby-vkbd-autoshow.service", "dby-pen-watch.service"]
+mechanism = "自定义虚拟键盘 + 自动弹出 + 笔状态监听的旧方案，全部在 mk-extra.sh 的 DROP 表里被删掉。"
+usage = "不生效（文件已从包里删除）。"
+verify = "command -v dby-keyboard 应失败。"
+replaced_by = "F703 / F704 / F104"
+pitfalls = [
+  "它们违反「键盘只走 KWin 原生，禁止任何守护/自启/桌面图标」的硬约束，别复活。",
+]
+evidence = "mk-extra.sh DROP 清单"
+
+[[feature]]
+id = "F906"
+name = "bluetoothd -P input 覆盖"
+group = "F9"
+owner = "A"
+status = "deprecated"
+layer = ["unit"]
+paths = ["etc/systemd/system/bluetooth.service.d/override.conf"]
+units = []
+mechanism = "曾经为了让蓝牙稳定，启动时排除 input 插件（-P input）；结果 HID 服务 0x1812 不存在，笔只出坐标点不动。"
+usage = "不生效（文件已 DROP）。"
+verify = "systemctl cat bluetooth | grep ExecStart 不应含 -P input。"
+replaced_by = "F302 / F104"
+pitfalls = ["严重：加回这一行 = 笔彻底点不动，且 pen 服务显示 active，极难查。"]
+evidence = "mk-extra.sh DROP 清单；2026-11-27 整盘重刷时又出现过一次"
+
+[[feature]]
+id = "F907"
+name = "旧扬声器 lua（51-dby-s16.lua）"
+group = "F9"
+owner = "A"
+status = "deprecated"
+layer = ["wireplumber"]
+paths = ["etc/wireplumber/main.lua.d/51-dby-s16.lua"]
+units = []
+mechanism = "两通道 + headroom 2048 的旧规则，被 59-dby-s16-speakers.lua 取代。"
+usage = "不生效（已 DROP）。"
+verify = "ls /etc/wireplumber/main.lua.d/ 只有 59-dby-s16-speakers.lua（及底座的 51/52）。"
+replaced_by = "F201"
+pitfalls = [
+  "重打包时版本号从 -5 起步曾把 -6 里修好的扬声器规则整段丢掉，因为「只刷两边都有的路径」刷不到它。",
+]
+evidence = "mk-extra.sh DROP 清单；mk-extra.sh 版本号自动取最新"
+
+[[feature]]
+id = "F908"
+name = "功放 pcm0p 时代 drop-in"
+group = "F9"
+owner = "A"
+status = "deprecated"
+layer = ["unit"]
+paths = ["etc/systemd/system/matepad-tfa9874.service.d/50-dby-speaker-pcm.conf"]
+units = []
+mechanism = "早期回放走 PCM0 时的 drop-in；现在回放是 PCM1（F203），这条会让功放在错误的流上供电。"
+usage = "不生效（已 DROP）。"
+verify = "systemctl cat matepad-tfa9874 不应出现 50-dby-speaker-pcm。"
+replaced_by = "F201"
+pitfalls = ["留着会导致功放在不该供电的时候供电，待机功耗变差。"]
+evidence = "mk-extra.sh DROP 清单"
+
+[[feature]]
+id = "F909"
+name = "loa-tabletd 自启链"
+group = "F9"
+owner = "A"
+status = "deprecated"
+layer = ["unit"]
+paths = ["etc/systemd/user/graphical-session.target.wants/loa-tabletd.service"]
+units = []
+mechanism = "曾让平板模式服务随会话自启；用户明确要求「必须在设置面板里勾选才激活」，故删链。"
+usage = "不生效（已 DROP）。"
+verify = "systemctl --user is-enabled loa-tabletd 应为 disabled（除非用户手动勾选）。"
+replaced_by = "F702"
+pitfalls = ["重新加回自启 = 违背用户明确要求。"]
+evidence = "mk-extra.sh DROP 清单注释"
+
+[[feature]]
+id = "F910"
+name = "ICE 内联加密实验入口"
+group = "F9"
+owner = "A"
+status = "experimental"
+layer = ["userspace", "kernel"]
+paths = ["usr/local/sbin/dby-ice-exp1"]
+units = []
+mechanism = "对应内核 ice-exp 分支上的 CRYPTOCFG-first 探测实验（负结果）。留作复现用。"
+usage = "研究用途，正常运行不要碰。"
+verify = "内核不在 ice-exp 分支时它应该什么都不做/失败退出。"
+pitfalls = [
+  "内核树 HEAD 目前停在 ice-exp（含 26dec8a「do not publish」），编内核前必须切回 standby-0016-0021。",
+]
+evidence = "commit 6bd49da（negative result）"
+
+[[feature]]
+id = "F911"
+name = "调试入口组"
+group = "F9"
+owner = "A"
+status = "debug"
+layer = ["userspace"]
+paths = [
+  "usr/local/sbin/dby-once",
+  "usr/local/sbin/dby-once-run1",
+  "usr/local/sbin/dby-scan",
+  "usr/local/sbin/dby-scan-one",
+  "usr/local/bin/dby-praw",
+  "usr/local/sbin/dby-repo",
+  "usr/local/sbin/dby-provision.sh",
+  "usr/local/bin/linux70-diag.sh",
+  "usr/local/bin/dby-lin53",
+  "usr/local/bin/dby-lin59",
+  "usr/local/bin/dby-lin61",
+  "usr/local/bin/dby-lin62",
+  "usr/local/bin/dby-lin63",
+  "usr/local/bin/dby-lin64",
+  "usr/local/bin/dby-lin74",
+  "usr/local/bin/cam",
+  "usr/local/lib/matepad/pen-buttons-probe.py",
+  "usr/local/lib/matepad/pen-rawcap.py",
+  "usr/local/lib/matepad/pen-rawanalyze.py",
+]
+units = []
+mechanism = "一次性取证/扫描/打印原始报文的工具，开发期用。"
+usage = "排障时可用；不应出现在正式发行镜像里。"
+verify = "make check 会统计 debug 项数量，超过阈值应告警。"
+pitfalls = ["它们能写 /sys、能重绑设备，误用会扰动正常运行。"]
+evidence = "dby-w09-extra 包内"
+
+[[feature]]
+id = "F912"
+name = "旧 DP 方案 dby-w09-usbdp.dtsi"
+group = "F9"
+owner = "A"
+status = "deprecated"
+layer = ["dts"]
+paths = ["dts/dby-w09-usbdp.dtsi（3,230 B，11-18）"]
+units = []
+mechanism = "DP Alt Mode 的第一版写法；board.dts 里明确注释「still NOT included」。"
+usage = "不参与构建。"
+verify = "grep include dby-w09-usbdp board.dts 应无命中。"
+replaced_by = "F307"
+pitfalls = ["两份 DP dtsi 同时存在时，改错那份 = 改了没反应。"]
+evidence = "board.dts 注释原文"
+
+[[feature]]
+id = "F913"
+name = "可选的 DP 连线加强（dby-w09-dp-links.dtsi）"
+group = "F9"
+owner = "A"
+status = "experimental"
+layer = ["dts"]
+paths = ["private: dby-w09-dp-links.dtsi（2,049 B，11-24）"]
+units = []
+mechanism = "把 fw_devlink 的连线显式补上，用于排查 DP 依赖环；默认**不被 board.dts include**。"
+usage = "只在排查 aux_bridge deferred 时临时 include。"
+verify = "grep dp-links board.dts 应无命中（默认状态）。"
+pitfalls = ["文件头自己写着 NOT INCLUDED —— 别以为它在生效。"]
+evidence = "private/dtbbuild-ice10/dby-w09-dp-links.dtsi 头部注释"
+
+[[feature]]
+id = "F914"
+name = "未使用芯片的功放配置"
+group = "F9"
+owner = "D"
+status = "deprecated"
+layer = ["config"]
+paths = [
+  "usr/local/share/matepad-sound/smartpa/awinic",
+  "usr/local/share/matepad-sound/smartpa/cs",
+]
+units = []
+mechanism = "底座把 AW88262（awinic）与 CS35L36 两套 smartpa 配置一起装进来了，本机四颗是 NXP TFA9874，这两套永不使用。"
+usage = "不生效。"
+verify = "i2cdetect -y 3 上只有 TFA9874 的地址；awinic/cs 的 XML 没有被任何服务打开（lsof 无）。"
+replaced_by = "F201"
+pitfalls = ["占了 14 个文件、几百 KB；排查音频时容易误以为「配置有三套可选」，其实硬件只有一种。"]
+evidence = "dby-w09-extra 包内"
+
+[[feature]]
+id = "F917"
+name = "打包残留（不该进镜像的东西）"
+group = "F9"
+owner = "A"
+status = "deprecated"
+layer = ["userspace"]
+paths = [
+  "/dby-check-ice.sh",
+  "usr/local/bin/matepad-camera.orig",
+  "usr/lib/matepad/com.github.maliit.keyboard.desktop.ubuntu",
+  "usr/lib/matepad/battery-applet-main.qml.ubuntu",
+  "usr/local/lib/matepad/__pycache__/matepad-pen.cpython-312.pyc",
+  "usr/local/lib/matepad-pen/__pycache__/pen.cpython-312.pyc",
+  "usr/local/bin/__pycache__/matepad-cameracpython-312.pyc",
+]
+units = []
+mechanism = "2026-11-27 首次跑闸 2（tools/gate2-image.py）从镜像里捞出来的七样东西：一个 ICE 调试脚本被打到了根目录；三个 patch 备份（.orig / .ubuntu 后缀）说明打包时用了「改文件 + 留备份」而不是 drop-in；三个 __pycache__/*.pyc 是开发机上带进来的字节码。其中一个 pyc 的名字是 matepad-cameracpython-312.pyc —— 连文件名都是坏的，更能说明没人看过它。"
+usage = "不该存在。"
+verify = "`python3 tools/gate2-image.py --image <镜像>` 的 C 段应为 0。"
+replaced_by = "F619 / F701（打包流程本身）"
+pitfalls = [
+  "**它们不在任何一个 deb 里**（2026-11-27 用 dpkg-deb -c 逐个核过）：既不在 dby-w09-extra，也不在 matepad-dby-w09。所以 mk-extra 的 DROP 永远清不掉它们 —— 它们是从某一次「直接把树打tar」留下的，属于镜像基座问题，不是包问题。",
+  ".ubuntu / .orig 这类备份文件说明当时是就地改发行版文件；这与律二（改别人的只许 drop-in）冲突，看到同类文件应连改法一起回退。",
+  "__pycache__ 还会在设备上继续生成，但发行镜像里不该出现；打包时用 PYTHONDONTWRITEBYTECODE=1 或事后清。",
+]
+evidence = "2026-11-27 闸 2 首次运行；dpkg-deb -c 双向核对；tar -tv 时间为 2026-11-16（早于 11-24 重刷）"

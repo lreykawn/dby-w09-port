@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# F8xx · 引导层（U-Boot）
+#
+# 这一层决定「能不能开机」和「坏了能不能救」，但它是独立仓库（k72/uboot，8 个提交），
+# 之前的审计把它整层漏掉了。bootargs 是内核命令行的**唯一**来源。
+
+[[feature]]
+id = "F801"
+name = "内核命令行（bootargs）"
+group = "F8"
+owner = "A"
+status = "active"
+layer = ["boot-loader"]
+paths = ["uboot: board/dby-w09.env 的 bootargs", "设备上 /proc/cmdline"]
+units = []
+mechanism = "itb 的 FIT 里没有 /chosen/bootargs，内核命令行完全由 U-Boot 的 bootargs 变量给出。"
+usage = "改启动参数只改 board/dby-w09.env，然后重刷 recovery。"
+verify = "cat /proc/cmdline 与 env 的 bootargs 逐字一致。"
+pitfalls = [
+  "以为「交给 DTB 单点决定」更干净 —— 那样刷上去是空命令行，没有 console、没有 rdinit，起不来。",
+  "改 U-Boot 的 bootargs 不会自动进已刷好的 recovery，必须重刷。",
+]
+evidence = "uboot/board/dby-w09.env 注释里的实测结论"
+
+[[feature]]
+id = "F802"
+name = "启动菜单（bootmenu）"
+group = "F8"
+owner = "A"
+status = "active"
+layer = ["boot-loader"]
+paths = ["uboot: board/dby-w09.env 的 bootmenu_* 与 bootmenu_font/style", "uboot commit 901195c（E1 定版）"]
+units = []
+mechanism = "bootcmd=run menucmd → bootmenu；倒计时 2 s、按键即停；字号与版式都从 env 读，改版式不用重编 bin。"
+usage = "开机时出现黑底列表；音量键上下、电源键确认。"
+verify = "开机看到菜单；选「HarmonyOS」能回鸿蒙；选槽位能进对应内核。"
+pitfalls = [
+  "条目文案曾写「from reserved3」，实际是从 microSD 读 —— 文案是错的，别照抄。",
+  "[0K 在 U-Boot 里是空操作，清行必须用 [2K。",
+]
+evidence = "uboot git 8 提交"
+
+[[feature]]
+id = "F803"
+name = "A/B 槽启动与兜底"
+group = "F8"
+owner = "A"
+status = "active"
+layer = ["boot-loader"]
+paths = ["uboot: boot_main / boot_a / boot_b / boot_linux=run boot_main || run boot_a"]
+units = []
+mechanism = "boot_main 读 dby-slot 维护的当前槽指针；读不到或 bootm 失败则退到固定槽 A。两条独立命令，不写成 && / || 长链。"
+usage = "自动；配合 F505 的 dby-slot。"
+verify = "删掉当前 itb 后重启，应自动退到 a.itb 仍能进系统。"
+pitfalls = [
+  "它只能救「FIT 本身坏了」，救不了「内核起来后挂住」—— 后者要靠菜单手选槽。",
+  "拆成 run x || run y 是刻意的：hush 里 && 与 || 同优先级左结合，长链没人看得懂会不会退到 C。",
+  "**`boot_a` 曾经是空转的**（2026-11-28 实测）：U-Boot 里写着 `run boot_main || run boot_a`，但卡上只有 `/dby-w09-kubuntu.itb`，`dby-w09-kubuntu-a.itb` 根本不存在 —— 那句兜底永远不会成功，等于没有兜底，菜单里的「slot A」也是死选项。刷内核时必须同时把旧 itb 复制成 `-a.itb`（这次已补上）。**env 里写了的路径，卡上必须真的有那个文件** —— 判据不是读 env，是 `ls` 卡根目录。",
+]
+evidence = "uboot commit 8118d81"
+
+[[feature]]
+id = "F804"
+name = "fastboot 救砖入口"
+group = "F8"
+owner = "A"
+status = "active"
+layer = ["boot-loader"]
+paths = ["uboot: button_cmd_0 = run fastboot（Volume Down）", "fastboot=fastboot -l $fastboot_addr_r usb 0"]
+units = []
+mechanism = "按住音量下 + 电源开机直接进 fastboot，不经过任何用户态；这是「写坏 recovery 还能救回来」的唯一依赖。"
+usage = "音量下 + 插 USB + 短按电源，电脑侧 fastboot devices。"
+verify = "电脑能识别 fastboot 设备；fastboot getvar product。"
+pitfalls = ["三个 button_cmd 是救砖的全部依赖，改 env 时不许动。"]
+evidence = "uboot commit a0dd169"
+
+[[feature]]
+id = "F805"
+name = "recovery 刷写与留底 / 校验"
+group = "F8"
+owner = "A"
+status = "active"
+layer = ["boot-loader", "userspace"]
+paths = ["uboot: dby-recovery.sh", "uboot commit 8118d81（自动留底）、b87f476（verify 子命令）", "usr/local/sbin/dby-recovery"]
+units = []
+mechanism = "flash 前把当前分区整段留底成 dby-recovery-prev.img（之后再刷不覆盖）；verify 用三层判据确认刷没刷进去。"
+usage = "sh dby-recovery.sh status|verify|flash|restore|restore-prev。"
+verify = "verify 退出码 0；三层判据：分区 sha256 / 重启看菜单 / /proc/device-tree/chosen/u-boot,bootconf 有值。"
+pitfalls = [
+  "verify 只比整分区 sha256，不解析镜像内容 —— recovery 是 boot header v2 容器，拆开只比 kernel 段更脆弱（padding 与 footer 都得算对）。",
+  "留底不覆盖是刻意的：没有它，换新 U-Boot 起不来就只能靠 fastboot 手刷原厂镜像。",
+  "这 43 行从 11-26 起一直只在工作区、没进 git（clone 一次就没了）。2026-11-27 已提交 b87f476。",
+]
+evidence = "uboot commit b87f476（verify 子命令，2026-11-27 提交）；此前 43 行只在工作区"
+
+[[feature]]
+id = "F806"
+name = "回 HarmonyOS（清 BCB）"
+group = "F8"
+owner = "A"
+status = "active"
+layer = ["boot-loader", "userspace"]
+paths = ["uboot: boot_harmonyos=bcb load scsi 0 misc && bcb clear command && bcb store && reset", "usr/local/sbin/matepad-boot-harmonyos", "usr/local/bin/matepad-boot-harmonyos-gui", "usr/share/applications/matepad-boot-harmonyos.desktop", "usr/share/polkit-1/actions/org.matepad.boot-harmonyos.policy", "etc/skel/Desktop/matepad-boot-harmonyos.desktop", "usr/share/dby-w09-extra/overrides/usr/local/sbin/matepad-boot-harmonyos"]
+units = []
+mechanism = "只清 misc 分区里的 BCB command，其余字节不动；ABL 看到 command 为空就直接启 boot 分区（鸿蒙），完全不经过 U-Boot。"
+usage = "桌面图标「重启到 HarmonyOS」，或 U-Boot 菜单选 HarmonyOS。"
+verify = "重启后进鸿蒙，不是回 Linux。"
+pitfalls = [
+  "底座原版脚本**不清 BCB**，而 ABL 先看 BCB 再看 boot，所以点「重启到鸿蒙」只会回 Linux —— 必须用 overrides 里的修正版（F908 同类问题）。",
+  "原版还会因为「boot/ramdisk/dtbo 与原厂一致」而提前 SystemExit —— 走 SD 卡的安装永远命中这一条。",
+]
+evidence = "uboot env + dist/pkg/aux/matepad-boot-harmonyos.override"

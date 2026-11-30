@@ -1,0 +1,277 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# F4xx · 电源、充电与传感器
+
+[[feature]]
+id = "F401"
+name = "充电、电量与 MT5727 检测"
+group = "F4"
+owner = "A"
+status = "active"
+layer = ["kernel", "dts"]
+paths = [
+  "kernel: drivers/power/supply/dby-chg.c（980 行）+ dby-chg-core.h",
+  "kernel: drivers/power/supply/dby-fg-readonly.c + dby-fg-core.h",
+  "usr/share/plasma/plasmoids/org.kde.plasma.battery/contents/ui/main.qml",
+  "dts: &spmi_bus 下 chg/fg 节点、&pm8150_gpios、&pon",
+  "usr/local/sbin/matepad-charged",
+  "etc/systemd/system/matepad-charged.service",
+  "etc/matepad/charge.conf",
+]
+units = ["matepad-charged.service"]
+mechanism = "PM8150B 充电器 + 只读电量计，内核算 state-of-charge 与充电电流；温度超 42 ℃ 时钳制电流而不是切断（2026-11-24 改）。"
+usage = "自动。cat /sys/class/power_supply/dby-chg/uevent 看实时值。"
+verify = "power_supply 里有 dby-chg 与 dby-fg；插拔电源 status 变 Charging/Discharging；42 ℃ 以上不断充。"
+pitfalls = [
+  "与上游 dby-chg（922 行）同源但我们多 80 行，多的是 limit_pct（F402）。换回上游版会丢充电上限。",
+  "电量计是只读的，别指望校准写入。",
+]
+evidence = "commit 9d5f190（+3,117 行，7 文件）+ 6e7f5ae（42 ℃ 钳制）"
+
+[[feature]]
+id = "F402"
+name = "充电上限（limit_pct）"
+group = "F4"
+owner = "A"
+status = "active"
+layer = ["kernel", "userspace", "unit", "polkit"]
+paths = [
+  "kernel: dby-chg.c 的 module_param_cb limit_pct（50–100，0644）",
+  "usr/local/sbin/matepad-charge-limit",
+  "etc/systemd/system/matepad-charge-limit.service",
+  "usr/share/polkit-1/actions/org.matepad.charge-limit.policy（allow_active=yes + exec.path）",
+  "usr/share/dbus-1/system.d/org.matepad.ChargeLimit.conf",
+]
+units = ["matepad-charge-limit.service"]
+mechanism = "用户态写 /sys/module/dby_chg/parameters/limit_pct，内核在充电到该百分比后停充；掉电 3% 后回充，避免反复涓流。"
+usage = "系统设置 → 电源 → 充电上限（或 matepad-charge-limit 90）。"
+verify = "设 80 后充到 80 停；cat /sys/module/dby_chg/parameters/limit_pct 回读一致。**面板里改值不应弹密码框**（本机活动会话已免密）；`pkaction --action-id org.matepad.charge-limit --verbose` 应显示 `implicit active: yes` 和 `exec.path -> /usr/local/sbin/matepad-charge-limit`。"
+pitfalls = [
+  "三家上游都没有这个功能（CoWave 明确写「尚未实现」），不能从上游找参照。",
+  "**没有 polkit action 就是「点了没反应、怎么点都回弹 100%」**（2026-11-29 用户报障，已修）：缺 `org.matepad.charge-limit.policy` 时 pkexec 落到默认的 `org.freedesktop.policykit.exec`，要求管理员密码；用户不输/取消 → pkexec 退出非 0 → 面板 `refresh_charge_limit()` 把下拉刷回真实值 100。**看起来像触摸点不中，实际下拉已经跳到目标值了。** 判据三件：① 面板 stderr 有 `WARNING: 设置充电上限失败：子进程已退出，代码 127`；② `limit_pct` 回读没变；③ `cat /sys/module/dby_chg/parameters/limit_pct` 与 `/etc/matepad/charge.conf` 都对不上用户选的值。**127 的确切含义**是 pkexec 找不到本会话的 polkit agent（`Error creating textual authentication agent: ... /dev/tty`）—— 所以从 ssh 里 `sudo -u alice` 起的 g-c-c 必然复现 127（它的 audit session 不是图形会话），**别拿这种实例当证据**（我为此绕了一大圈）。要测就用 `systemd-run --user --scope -- gnome-control-center power`，`/proc/PID/sessionid` 必须与 gnome-shell 相同。",
+  "**policy 里那行 `org.freedesktop.policykit.exec.path` annotation 不能少**：没有它 pkexec 仍走默认 action，policy 文件等于白写。照 `org.matepad.pen-pair.policy` 抄即可。",
+  "**`dist/units/org.matepad.ChargeLimit.conf` 不进包**（`mk-extra.sh` 只刷 `layer/`+`aux/`，`units/` 是模板源）。而且这个 D-Bus conf 现在没有任何使用者 —— `matepad-charge-limit` 只写 sysfs 和 conf 文件，不走 D-Bus。属早期后端残留，待确认后清掉或搬进 layer，别让它继续挂在那儿误导人。",
+]
+evidence = "自研，commit 9d5f190 内含"
+
+[[feature]]
+id = "F403"
+name = "充电指示灯"
+group = "F4"
+owner = "B"
+status = "active"
+layer = ["kernel", "dts", "userspace", "unit"]
+paths = [
+  "dts: led-group-multicolor（红/绿双形态并存）",
+  "kernel: dby-chg 的 LED trigger",
+  "usr/local/sbin/matepad-chargeled-linux70",
+  "etc/systemd/system/matepad-chargeled-linux70.service",
+  "etc/systemd/system/matepad-chargeled-linux70.service.d/50-log-to-file.conf",
+  "usr/share/dby-w09-extra/overrides/usr/local/sbin/matepad-chargeled-linux70",
+]
+units = ["matepad-chargeled-linux70.service"]
+mechanism = "内核侧用 leds-group-multicolor 让「单色 trigger」与「multi-led」两种形态共存；用户态按充电状态写 red:charging / green:charging 的亮度。"
+usage = "自动：充电红灯、充满绿灯。"
+verify = "插上亮红、满亮绿；ls /sys/class/leds 有 red:charging / green:charging。"
+pitfalls = [
+  "上游把红绿直接声明成 multi-led，会让 dby-chg 的单色 trigger 全断 —— 必须用 group 形态。",
+  "svesnav 原版三个 sysfs 名字在我们 7.2.10 上全不对（battery→dby-fg、matepad-charger→dby-chg、leds/{red,green}→red:charging），原版会被 ConditionPathExists 挡掉；override 版才有效。",
+]
+evidence = "overrides/ 里有修正版；snapshots 里是原版（D 档）"
+
+[[feature]]
+id = "F404"
+name = "深度休眠（s2ram）"
+group = "F4"
+owner = "B"
+status = "active"
+layer = ["kernel", "dts", "unit"]
+paths = [
+  "kernel: drivers/firmware/psci/psci.c（+56/-3，SYSTEM_SUSPEND 报成 deep）",
+  "dts: arm,psci-s2ram-param = <0x4100c244>",
+  "usr/local/sbin/matepad-suspend",
+  "etc/systemd/system/systemd-suspend.service.d/matepad.conf",
+  "usr/share/dby-w09-extra/overrides/etc/systemd/system/systemd-suspend.service.d/matepad.conf",
+  "usr/share/dby-w09-extra/overrides/usr/local/sbin/matepad-suspend",
+  "usr/local/libexec/dby-suspend-probe",
+]
+units = ["systemd-suspend.service"]
+mechanism = "PSCI SYSTEM_SUSPEND 配合 downstream lpm-levels 的 system sleep 参数进 deep；用户态在挂起前后做必要收尾。"
+usage = "合盖/按电源键/系统设置 → 节能。"
+verify = "echo mem > /sys/power/state 后能唤醒；cat /sys/power/mem_sleep 有 deep 且被选中。"
+pitfalls = [
+  "上游 11-18 的三个 dts 带宽投票（sdhc_2 interconnect / CPU DDR active-only）我们还没有，功耗会比上游差。",
+  "过夜掉电快时先查 dts 的 opp-peak-kBps（我们出现 0 次）。",
+]
+evidence = "commit 6fba354（CoWave 移植）"
+
+[[feature]]
+id = "F405"
+name = "自动亮度（自研，已停用）"
+group = "F4"
+owner = "A"
+status = "deprecated"
+layer = ["userspace", "unit", "dbus"]
+paths = [
+  "usr/local/sbin/matepad-autobright",
+  "usr/local/sbin/matepad-brightness",
+  "etc/systemd/system/matepad-autobright.service",
+  "usr/share/dbus-1/system.d/org.matepad.AutoBright.conf",
+  "etc/matepad/autobright.conf",
+  "etc/dconf/profile/user",
+  "etc/dconf/db/local.d/00-matepad-ambient（现在只留默认值：ambient-enabled=true、idle-dim=false）",
+  "etc/dconf/db/local.d/locks/00-matepad-ambient（2026-11-29 已删，见坑）",
+]
+units = ["matepad-autobright.service"]
+mechanism = "读 sensor 的环境光值，按华为 LABC 曲线写 backlight；因为 powerdevil 5.27 里根本没有环境光代码（二进制里 AmbientLightLevel 零命中）才自写。GNOME 46 下 gsd-power 自己也有环境光逻辑，必须关掉（见坑）。"
+usage = "MatePad 设置 → 屏幕 → 自动亮度（F720）。命令行 `matepad-brightness on|off|status|80`。"
+verify = "遮住感光孔亮度下降；cat /sys/class/backlight/*/brightness 随之变。busctl --system get-property org.matepad.AutoBright /org/matepad/AutoBright org.matepad.AutoBright AmbientLight 能读到照度。"
+pitfalls = [
+  "**GNOME 的 gsd-power 会和它抢背光**（2026-11-28 实测，用户原话「自动亮度变化不对、太暗」）：sensord 通过 net.hadess.SensorProxy 暴露 HasAmbientLight=true，gsd-power 就自己也按环境光调一遍亮度，两边互相覆盖。服务日志里每分钟十几条 `backlight changed outside (14 -> 460)`，每次让位 60 s。",
+  "**`idle-dim` 也会写同一个节点，必须一起关**：空闲时 gsd-power 把亮度压到 `idle-brightness`（30%），实测还出现过 6%（`200 -> 61`）。`absorb_manual()` 分不清「用户拖滑块」和「gsd 的 dim」，把这些低值全当偏好吸收。修法：`ambient-enabled=false` + `idle-dim=false`，并在 `/etc/dconf/db/local.d/` 里锁死（连控制中心也改不回去，试 `gsettings set true` 报 `The key is not writable`），postinst 里跑 `dconf update` —— 光放文件不生效，dconf 的系统库是编译出来的二进制。关掉后 2 分钟日志零条外部写入。",
+  "**scale 会被外部写入污染成下限**：gsd-power 写的低值把它从 1.5 一路压到 0.5 下限，整条 LABC 曲线打三折 —— 90~119 lux 时背光只有 101/1023（1.1% 的光），正常应该是 539~560（52.7%）。日志特征是 `manual brightness 2% absorbed, scale -> 0.50`。修好冲突后手动 `SetScale 1.0` 即可恢复（`busctl --system call … SetScale d 1.0`）。",
+  "与 matepad-brightness（手动亮度）是同一节点的两个写者，谁后写谁赢 —— 两个自己人之间也有这个问题，靠 absorb_manual 折算成 scale 来「记住」用户偏好。",
+  "**结论（2026-11-29 实测，整条链路作废）**：当初之所以自研，是因为 powerdevil 5.27 里没有环境光代码；换成 GNOME 后发现 **gsd-power 的这一套本来就能用**，是我们自己在 `/etc/dconf/db/local.d/` 里把 `ambient-enabled` 锁成 false、又把自研服务设为 enabled，才逼出「两边抢背光 → 太暗 → 再锁死 gsd」这个死循环。清掉锁和自研服务后实测：`ambient-enabled=true` → gsd-power 自己读 SensorProxy（`HasAmbientLight=true`，78→87 lux）→ 背光从 634/1023 自己走到 739/1023，零人工干预。**教训：GNOME 有同名功能时先把它打开试，别急着自研，更别把系统开关锁死。**",
+  "**那个 dconf 锁当时只从设备上删了，包里还在**（2026-11-29 复查发现）：`layer/etc/dconf/db/local.d/locks/00-matepad-ambient` 一直没删，`mk-extra.sh` 的 NEW 名单里也还挂着，于是**每一张新卡、每一次重装都会把 `ambient-enabled` 重新锁成 false** —— 用户看到的就是「设置里那个开关点不动」，而且跟我们当时在设备上「清掉锁、实测可用」的结论完全矛盾。修法：从 layer 删文件、从 NEW 删路径、**并且把这路径加进 mk-extra.sh 的 DROP**（它躺在上一版 deb 里，不加 DROP 会顺着底包一代代传下去）。现在包里只剩一份默认值文件（`ambient-enabled=true`、`idle-dim=false`），锁一个都不留。教训：**「设备上修好了」不等于「包里修好了」**，凡是反悔掉的自研机制，要连它留在打包链里的每一处登记一起清。",
+  "**自检里那段 `matepad-autobright` 的检查会把整个自检打断**：它只用 `busctl` 查 `org.matepad.AutoBright` 时才给 `en` 赋值，服务停用后 `$en` 未定义，`set -u` 直接 `en: parameter not set`（exit 2），后半段全不跑、`[ OK ]` 只剩 35 条。已改为查 gsd-power + dconf 锁是否存在。",
+]
+replaced_by = "GNOME 设置 ▸ 电源 ▸ 自动屏幕亮度（`org.gnome.settings-daemon.plugins.power ambient-enabled`，gsd-power 直接调 panel0-backlight）"
+evidence = "自研"
+
+[[feature]]
+id = "F406"
+name = "环境色温跟随"
+group = "F4"
+owner = "A"
+status = "active"
+layer = ["userspace", "unit"]
+paths = [
+  "usr/local/libexec/matepad-cctd",
+  "etc/systemd/system/matepad-cctd.service",
+]
+units = ["matepad-cctd.service"]
+mechanism = "SLA1073SC 环境色温 → 计算目标 CCT → 调 KWin 的 /ColorCorrect.preview，与 Night Color 并行不冲突。"
+usage = "自动；Night Color 仍可手动设。"
+verify = "手捂感光区色温偏暖；qdbus org.kde.KWin /ColorCorrect 有值。"
+pitfalls = ["只写 KWin 接口，换 Wayland 合成器（如 GNOME）整条断，需要重写（见 PORT-MATRIX 的 Debian 13 一节）。"]
+evidence = "自研"
+
+[[feature]]
+id = "F407"
+name = "传感器守护（加速度 / 光 / 色温）"
+group = "F4"
+owner = "A"
+status = "active"
+layer = ["userspace", "unit", "dts", "firmware"]
+paths = [
+  "usr/share/dby-w09-extra/overrides/usr/local/sbin/matepad-sensord",
+  "etc/systemd/system/matepad-sensord.service",
+  "etc/systemd/system/hexagonrpcd-sdsp.service",
+  "dts: &slpi / smp2p-slpi",
+  "usr/local/sbin/matepad-sensord",
+  "etc/dbus-1/system.d/net.hadess.SensorProxy.conf",
+  "usr/local/bin/hexagonrpcd",
+  "usr/local/libexec/hexagonrpc/chrecd",
+]
+units = ["matepad-sensord.service", "hexagonrpcd-sdsp.service"]
+mechanism = "不经过内核 IIO，直接 QRTR 连 QMI service 400（SNS），用 protobuf 解包拿加速度/光/色温；hexagonrpcd 负责 SDSP 侧的 RPC。"
+usage = "自动，为 F405/F406/F701 提供数据。"
+verify = "sensord 起来后 /run 下有传感器缓存；旋转平板屏幕跟着转。"
+pitfalls = [
+  "hexagonrpcd 的 SDSP 通道起不来 → sensord 全空 → 自动旋转和自动亮度一起哑，但各自服务都显示 active。",
+]
+evidence = "自研"
+
+[[feature]]
+id = "F408"
+name = "震动马达"
+group = "F4"
+owner = "A"
+status = "active"
+layer = ["kernel", "dts", "userspace"]
+paths = [
+  "dts: vibrator（gpio-vibrator，TLMM GPIO 72，active-high）",
+  "usr/local/bin/dby-vibra",
+]
+units = []
+mechanism = "主线通用 gpio-vibrator，经 EV_FF/FF_RUMBLE 触发；GPIO 72 直驱 ERM。"
+usage = "fftest /dev/input/eventX，或 dby-vibra on|off|pulse。"
+verify = "dby-vibra on 立刻震；2026-11-24 实测多段 pattern 精确开关。"
+pitfalls = ["原厂用 qcom,qpnp-vibrator-gpio（拉高即通电，无幅度）；换成主线通用驱动后没有幅度控制，只有开/关。"]
+evidence = "自研；dts 注释记录了 11-24 实测"
+
+[[feature]]
+id = "F409"
+name = "电源模式（power-profiles-daemon）"
+group = "F4"
+owner = "C"
+status = "active"
+layer = ["userspace", "unit"]
+paths = [
+  "usr/local/libexec/loa/power-profiles-daemon",
+  "dist/powerprofiles/ppd-driver-qcom.c（编译进 extra）",
+  "etc/systemd/system/power-profiles-daemon.service.d/override.conf",
+]
+units = ["power-profiles-daemon.service"]
+mechanism = "ppd 的 qcom 后端按 profile 写 CPU/GPU 频率上下限与 EAS 偏好；KCM 提供界面。"
+usage = "系统设置 → 电源 → 节能/平衡/性能。"
+verify = "powerprofilesctl get 能切三档；切到性能后 scaling_max_freq 变高。"
+pitfalls = [
+  "注意：许可：ppd-driver-qcom.c 是 Copyright (c) 2026 CoWave Fall + GPL-3.0-or-later，原样编进我们的包，与 GPL-2.0-only 声明不兼容。发布二进制必须能出源码并保留版权头。",
+  "三条落点（override.conf / loa 下的二进制 / 源码）任一漂移都会让 KCM 显示有档但实际不生效。",
+]
+evidence = "CoWave-Fall 原样使用（C 档，带版权）"
+
+[[feature]]
+id = "F410"
+name = "滑动提频"
+group = "F4"
+owner = "A"
+status = "active"
+layer = ["userspace", "unit"]
+paths = [
+  "usr/local/sbin/dby-slide-boost",
+  "etc/systemd/system/dby-slide-boost.service",
+]
+units = ["dby-slide-boost.service"]
+mechanism = "触摸驱动上报滑动帧计数（commit 978673f），服务据此在滑动期间短时抬高 CPU/GPU 下限，松手后回落。"
+usage = "自动。"
+verify = "滑动时 scaling_cur_freq 上升、停手后 1~2 s 回落。"
+pitfalls = ["与 ppd 的 profile 是两个写者，性能模式下不要叠加，否则会互相覆盖成抖动。"]
+evidence = "自研，配套内核提交 978673f"
+
+[[feature]]
+id = "F411"
+name = "RTC 闹钟与关机时间记录"
+group = "F4"
+owner = "B"
+status = "active"
+layer = ["dts", "userspace", "unit"]
+paths = [
+  "dts: rtc-offset@bc / nvram@b100",
+  "usr/local/sbin/matepad-hwclock",
+  "etc/systemd/system/matepad-hwclock.service",
+]
+units = ["matepad-hwclock.service"]
+mechanism = "PM8150 的 RTC 偏移与 nvram 区在 dts 里放开；用户态在关机前记录时间并在开机时同步，保证闹钟唤醒可用。"
+usage = "自动；定时唤醒由桌面闹钟程序设置。"
+verify = "date 与真实时间一致；关机后到点能自唤醒。"
+pitfalls = ["Linux 内 reboot 是黑屏死住，只能用 poweroff —— 关机时间记录依赖正常关机路径。"]
+evidence = "CoWave 移植（rtc-offset/nvram 节点）"
+
+[[feature]]
+id = "F412"
+name = "电源键行为"
+group = "F4"
+owner = "A"
+status = "active"
+layer = ["config"]
+paths = ["etc/systemd/logind.conf.d/50-matepad-power-key.conf", "etc/polkit-1/rules.d/50-matepad-sleep.rules"]
+units = []
+mechanism = "重定义电源键/合盖动作：短按挂起（不是关机），长按才断电；合盖走 s2ram（F404）。"
+usage = "自动。想恢复原行为改这个 drop-in。"
+verify = "短按电源键进待机并能唤醒；systemd-analyze cat-config systemd/logind.conf 能看到覆盖值。"
+pitfalls = [
+  "HandlePowerKey 写成 poweroff 会让「按一下电源键就关机」，在开发期极易误触。",
+  "Linux 内 reboot 是黑屏死住，只能用 poweroff（记忆铁律第 12 条）。",
+]
+evidence = "底座包内"
