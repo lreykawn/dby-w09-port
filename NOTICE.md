@@ -13,17 +13,12 @@
 | 上游补丁 0001–0015 | 见各文件 SPDX | [youzjuzi/dby-w09-kernel](https://github.com/youzjuzi/dby-w09-kernel) |
 | uMTP-Responder | GPL-3.0 | 上游 |
 | `ppd-driver-qcom.c` | GPL-3.0-or-later | [CoWave-Fall](https://github.com/CoWave-Fall/linux-on-arm-matepad11) |
-| 厂商固件 / 触摸固件 | 无再分发许可，不收录 | 从用户自己的设备提取 |
+| 厂商固件 / 触摸固件 | 无再分发许可 | 由设备所有者从自有设备提取 |
 
 板级 dts 的 BSD 部分来自上游 SM8250/PM8150 设备树，文本见
 [LICENSES/BSD-3-Clause.txt](LICENSES/BSD-3-Clause.txt)。
 
-## 不在本仓库的东西
-
-厂商签名固件、触摸固件、鸿蒙 `/data` 主密钥、SSH 主机密钥、账号密码、
-内存布局私有输入（`dby-memory-private.dtsi`）——这些要么无再分发许可，
-要么按设备现场生成，仓库只登记路径和校验值，不存实体。
-板级 `dby-w09-dp-links.dtsi` 因会关掉内屏而故意不收录，见
+板级 `dby-w09-dp-links.dtsi` 会关闭内屏，故未收录，见
 [dts/README.md](dts/README.md)。
 
 ## 致谢

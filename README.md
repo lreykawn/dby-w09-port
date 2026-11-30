@@ -200,11 +200,9 @@ chore(catalog): F902 标 deprecated
 
 ## 许可
 
-本仓库（文档、catalog、生成器、探针）按 GPL-2.0-only 发布，见 [`LICENSE`](LICENSE)。第三方归属与不在本仓库的内容见 [`NOTICE.md`](NOTICE.md)。
+本仓库（文档、catalog、生成器、探针）按 GPL-2.0-only 发布，见 [`LICENSE`](LICENSE)。第三方归属见 [`NOTICE.md`](NOTICE.md)。
 
 板级 dts 为 `GPL-2.0-only AND BSD-3-Clause`。来自 Linux 主线 SM8250 / PM8150 include 图的部分保留 Linux Foundation 与 Linaro 的 BSD 声明，文本见 [`LICENSES/BSD-3-Clause.txt`](LICENSES/BSD-3-Clause.txt)。
-
-以下内容不在本仓库，也不计划收录：厂商签名固件、触摸固件、HarmonyOS `/data` 主密钥、SSH 主机密钥、账号密码、内存布局私有输入。仓库只登记路径与校验值。
 
 ## 归属与致谢
 
