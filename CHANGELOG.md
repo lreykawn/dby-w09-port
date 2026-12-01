@@ -292,14 +292,14 @@ XDG 用户目录早就是中文名，这整组在 Nautilus 侧栏里点不进去
 Documents / Music / Pictures / Videos / Downloads                    ← 英文，全是死链
 ```
 
-`~/.config/gtk-3.0/bookmarks` 里躺着五条 `file:///home/hanhan/Documents`
+`~/.config/gtk-3.0/bookmarks` 里躺着五条 `file:///home/<user>/Documents`
 这样的路径，而真实目录早就是中文名了。Nautilus 侧栏照列不误，点进去空空
 如也 —— 和上一条 CHANGELOG 里「文件夹打不开」是**同一个用户感知、不同的
 两个 bug**：那次坏的是 `user-dirs.dirs`（目录根本没建出来），这次目录是好的，
 坏的是指向它们的书签。
 
-`/etc/skel` 里那份也带着 `file:///home/hanhan/...` 的绝对路径 —— 写卡 app
-把 `/home/alice` 全局替换成 `/home/hanhan` 的副作用，模板里本不该有绝对路径。
+`/etc/skel` 里那份也带着 `file:///home/<user>/...` 的绝对路径 —— 模板里写了
+具体用户名，写卡时被替换成实际账号名，模板里本不该有绝对路径。
 不清则每开一个新用户就继承一串死链。
 
 修法进 `dby-user-fix`（第 ④ 段）：书签里若 basename 属于 XDG 英文默认名
@@ -373,7 +373,7 @@ libpinyin 调到第一位。
 
 | 位置 | 坏掉的样子 | 症状 |
 |:--|:--|:--|
-| `/etc/gdm3/custom.conf` | `AutomaticLogin=alice`，账号已叫 `hanhan` | 自动登录失效，退回登录界面 |
+| `/etc/gdm3/custom.conf` | `AutomaticLogin=alice`，实际账号名不是 alice | 自动登录失效，退回登录界面 |
 | `/etc/default/locale` | 只有一行注释，没有 `LANG` | 会话跑 `C.UTF-8`，桌面全英文 |
 | `~/.config/user-dirs.dirs` | 八条都是 `XDG_xxx_DIR="$HOME/"` | 文件管理器里音乐/下载/图片点不进去 |
 
