@@ -220,6 +220,6 @@ chore(catalog): F902 标 deprecated
 
 | 仓库 | 关系 |
 |:--|:--|
-| `dby-w09-kernel` | 42 个内核补丁，本仓库登记其落点 |
+| `dby-w09-kernel` | 46 个内核补丁，本仓库登记其落点 |
 | `dby-w09-services` | rootfs 侧单元与脚本，本仓库登记其路径与状态 |
 | `snowpath` | HarmonyOS 侧安装器，产出这张卡 |
