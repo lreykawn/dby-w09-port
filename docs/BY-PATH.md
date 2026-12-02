@@ -329,7 +329,7 @@
 | [`F110`](features/F110.md) | kernel: /dev/thp（misc 10,262）取帧与配置；/dev/input_mt_wrapper（misc 10,263）用户态回推触点 |
 | [`F110`](features/F110.md) | kernel: drivers/misc/dby_thp/（7.2 树内新增，40 个文件 16,222 行；见 dby-w09-kernel 补丁 0132） |
 | [`F110`](features/F110.md) | private: hm-sysroot/system/bin/aptouch_daemon 与 libthp*/libtsa*/libafehal<project>（第三方二进制，不随仓库分发） |
-| [`F110`](features/F110.md) | services: dby-w09-services/thp/（17 个文件：3 个 preload 库、6 个工具、6 个脚本、2 个 Python） |
+| [`F110`](features/F110.md) | services: dby-w09-services/thp/（17 个文件：3 个 preload 库、5 个工具、6 个脚本、1 个 Python、Makefile） |
 | [`F201`](features/F201.md) | dts: speaker-amps 桩 + PRIMARY TDM slot0..3 |
 | [`F202`](features/F202.md) | dts: &txmacro / &vamacro / &q6afedai dai@78（TX_CODEC_DMA_TX_3） |
 | [`F202`](features/F202.md) | kernel: sound/soc/codecs/lpass-tx-macro.c（+111 行） |
