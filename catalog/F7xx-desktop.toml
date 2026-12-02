@@ -279,3 +279,29 @@ pitfalls = [
   "**蓝牙页那个「配对新笔」按钮已撤**（2026-11-29）：笔从磁吸取下就由守护进程 F109 自动配对，日常用不到；换新笔用 `sudo dby-pen-pair`。补丁脚本 `patch-bluetooth.py` 一并删除，蓝牙面板源码已还原成上游原样。",
 ]
 evidence = "2026-11-29 设备上编 46.7-0ubuntu0.24.04.6（704 个目标全过），二进制 md5 见 CHANGELOG；冒烟 power/bluetooth 各跑 5 s 无 stderr"
+
+
+[[feature]]
+id = "F722"
+name = "屏幕键盘跟随磁吸键盘（uinput 补 SW_TABLET_MODE）"
+group = "F7"
+owner = "A"
+status = "active"
+layer = ["kernel", "userspace"]
+paths = [
+  "usr/local/sbin/matepad-tablet-mode",
+  "etc/systemd/system/matepad-tablet-mode.service",
+  "etc/dconf/db/local.d/00-dby-input-sources（screen-keyboard-enabled 置 false）",
+]
+units = ["matepad-tablet-mode.service"]
+mechanism = "磁吸键盘是 BLE HID，内核没有 SW_TABLET_MODE 可上报。mutter 在没有开关时按 `touch_mode = !has_pointer` 判定（meta-seat-impl.c: update_touch_mode），笔收回磁吸后场上没有指针，touch-mode 恒为真；gnome-shell 的 `KeyboardManager._syncEnabled()` 判 `a11y 键 || (touch-mode && 最后使用的是触摸屏)`，两条路径任一成立即创建屏幕键盘。因此 `screen-keyboard-enabled` 只能全有或全无：打开时盖在实体键盘上弹出，关闭则键盘盖取下后无法调出屏幕键盘。守护进程用 uinput 创建一个只上报 `EV_SW`/`SW_TABLET_MODE` 的输入设备，按「场上是否存在能输出字母的键盘」翻转它；该 a11y 键退回 false，触摸模式交还原生判定。"
+usage = "自动。键盘盖吸上时点击输入框不弹出屏幕键盘；取下键盘盖后按触摸屏弹出。"
+verify = "`libinput list-devices` 中列出 `DBY-W09 Tablet Mode Switch`（Capabilities: switch）；键盘在位时 `screen-keyboard-enabled` 为 false 且 `SW_TABLET_MODE` 为 0，取下后为 1。`dby-selfcheck` 的「屏幕键盘与平板模式」段五项全 OK。"
+pitfalls = [
+  "**只改 a11y 键不足以关闭屏幕键盘**：`autoEnabled = touch-mode && 最后设备是触摸屏` 这条路径不读取该键，而没有指针时 touch-mode 恒为真（2026-12-03 实测：停掉守护、该键为 false，概览搜索框仍弹出屏幕键盘）。控制点在 touch-mode。",
+  "**mutter 不读取开关的当前值**，只处理 libinput 的 toggle 事件（`LIBINPUT_EVENT_SWITCH_TOGGLE` → `tablet_mode_switch_state`，初值 false）。设备开机即处于目标状态时该状态不会被看到，守护启动时先上报相反值、300 ms 后再上报目标值。",
+  "**判定「有无键盘」不能使用 `ID_INPUT_KEYBOARD`**：笔的 HID 节点之一名为 `M-Pencil Keyboard`，只声明侧键；BRLTTY 的虚拟键盘声明整块字母区且开机即存在。判据取节点能输出 `KEY_A` 与 `KEY_Z`，并按名称排除 pencil 与 brltty。",
+  "**验证钩子不要用 SIGUSR1/SIGUSR2**：`GLib.unix_signal_add()` 未安装时进程被信号直接终止，systemd 记 `Failed with result 'signal'` 并按 `Restart=on-failure` 重启，现象类似「信号已生效但状态未变」。改用 `Environment=DBY_TABLET_MODE=tablet|laptop` 的 drop-in。",
+  "**uinput 在本内核为内建**（`CONFIG_INPUT_UINPUT=y`，`/dev/uinput` 存在），无需模块；设备要被 libinput 接受，依赖 udev 的 input_id 给出 `ID_INPUT_SWITCH`，不要附加其他 `ID_INPUT_` 之外的标记。",
+]
+evidence = "2026-12-03 真机三档对照：a11y 强制 true 时概览搜索框下出现屏幕键盘；键盘盖在位时不出现；`DBY_TABLET_MODE=tablet` 时重新出现。`libinput debug-events` 记录 `SWITCH_TOGGLE … tablet-mode state 1/0`。"

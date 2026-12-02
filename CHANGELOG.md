@@ -2,6 +2,10 @@
 
 版本号在本仓库内递增，与 git 提交对应。条目只记行为变化，即读者能观察到什么不同。实测结论、事故经过与判断过程记在 `docs/`。
 
+## 2026-12-03
+
+- **1.4.51** 键盘盖在位时不再弹出屏幕键盘。新增 `matepad-tablet-mode`，用 uinput 上报 `SW_TABLET_MODE`，触摸模式跟随磁吸键盘；`screen-keyboard-enabled` 默认值改为 false，键盘盖取下后屏幕键盘照常弹出。`dby-selfcheck` 增加「屏幕键盘与平板模式」五项判据。
+
 ## 2026-11-30
 
 - **1.4.50** 首启写入时区、语言与全名。此前这三项指令被丢弃，装出的系统为 `Etc/UTC`。`dby-repair` 与 `dby-selfcheck` 改为按 `plasmashell` 二进制是否存在判断桌面，不再向 GNOME 系统写 Plasma 的 drop-in。

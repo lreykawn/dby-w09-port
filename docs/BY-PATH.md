@@ -76,6 +76,7 @@
 | `etc/systemd/system/matepad-pen-pair.service` | [`F109`](features/F109.md) 笔常驻回连（matepad-pen-pair，2026-11-28 覆盖底座）（active） |
 | `etc/systemd/system/matepad-pen.service` | [`F104`](features/F104.md) 手写笔（坐标 + 压力）（active） |
 | `etc/systemd/system/matepad-sensord.service` | [`F407`](features/F407.md) 传感器守护（加速度 / 光 / 色温）（active） |
+| `etc/systemd/system/matepad-tablet-mode.service` | [`F722`](features/F722.md) 屏幕键盘跟随磁吸键盘（uinput 补 SW_TABLET_MODE）（active） |
 | `etc/systemd/system/matepad-tfa9874.service` | [`F201`](features/F201.md) 四路扬声器功放 TFA9874（active） |
 | `etc/systemd/system/matepad-tfa9874.service.d/50-dby-speaker-pcm.conf` | [`F908`](features/F908.md) 功放 pcm0p 时代 drop-in（deprecated） |
 | `etc/systemd/system/matepad-tray-relayout.service` | [`F705`](features/F705.md) 唤醒后托盘重排（deprecated） |
@@ -255,6 +256,7 @@
 | `usr/local/sbin/matepad-modem-firmware` | [`F305`](features/F305.md) 基带固件补齐（active） |
 | `usr/local/sbin/matepad-sensord` | [`F407`](features/F407.md) 传感器守护（加速度 / 光 / 色温）（active） |
 | `usr/local/sbin/matepad-suspend` | [`F404`](features/F404.md) 深度休眠（s2ram）（active） |
+| `usr/local/sbin/matepad-tablet-mode` | [`F722`](features/F722.md) 屏幕键盘跟随磁吸键盘（uinput 补 SW_TABLET_MODE）（active） |
 | `usr/local/sbin/matepad-tfa9874` | [`F201`](features/F201.md) 四路扬声器功放 TFA9874（active） |
 | `usr/local/sbin/matepad-typing-watch` | [`F704`](features/F704.md) 硬件键盘活动检测（active） |
 | `usr/local/sbin/matepad-volkeys` | [`F107`](features/F107.md) 旋转感知音量键（active） |
@@ -389,6 +391,7 @@
 | [`F720`](features/F720.md) | usr/share/applications/matepad-settings.desktop（2026-11-29 已删） |
 | [`F721`](features/F721.md) | tools/gnome-panel/patch-power.py + deploy.sh + rollback.sh + README（打补丁与重建流程；源码在设备 ~/gcc-src/gnome-control-center-46.7） |
 | [`F721`](features/F721.md) | usr/share/dby-w09-extra/overrides/usr/bin/gnome-control-center（包里那份，postinst 盖到 /usr/bin；md5 fab0fa2e） |
+| [`F722`](features/F722.md) | etc/dconf/db/local.d/00-dby-input-sources（screen-keyboard-enabled 置 false） |
 | [`F801`](features/F801.md) | uboot: board/dby-w09.env 的 bootargs |
 | [`F801`](features/F801.md) | 设备上 /proc/cmdline |
 | [`F802`](features/F802.md) | uboot commit 901195c（E1 定版） |
