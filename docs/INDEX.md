@@ -19,7 +19,7 @@
 | [`F107`](features/F107.md) | 旋转感知音量键 | A | 生效中 | matepad-volkeys.service |
 | [`F108`](features/F108.md) | 音量键提示音 | A | 生效中 | dby-volume-beep.service |
 | [`F109`](features/F109.md) | 笔常驻回连（matepad-pen-pair，2026-11-28 覆盖底座） | A | 生效中 | matepad-pen-pair.service |
-| [`F110`](features/F110.md) | 原厂 THP 触摸栈（内核取帧 + 用户态解算） | C | 实验 | — |
+| [`F110`](features/F110.md) | 原厂 THP 触摸栈（内核取帧 + 用户态解算） | C | 实验 | matepad-pen-thp.service |
 
 ## F2 · 音频与影像
 
