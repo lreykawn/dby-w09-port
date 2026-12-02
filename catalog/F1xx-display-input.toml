@@ -309,3 +309,33 @@ pitfalls = [
   "**陈旧 LTK 要能自愈，判据只能是「连上但 GATT 枚举没成」**（2026-11-28）：`matepad-pen-pair` 记 `conn_at` / `resolved`，掉线时若 `ServicesResolved` 从未为 true 且存活 < 3 s 就计一次；连续 3 次 → `Adapter1.RemoveDevice()` 清 bond → 重新扫描 → Just Works 重配（笔会生成全新 LTK，实测 `07F71DF0…`），5 分钟内只自愈一次。**别用「PIN or Key Missing」当判据** —— 华为笔压根不回这个 reason，只会超时。**也别指望手改 bond 文件里的 LTK**：把 `[PeripheralLongTermKey]` 换成鸿蒙那份，bluez 会判数据不一致、自己把设备 Unpair 掉（实测 `MGMT Command: Unpair Device`），只能老老实实重配。**另外别用「笔尖在动」当扫描闸门**：笔磁吸时面板跑的是手指扫描、根本看不到笔，闸门一关就永远扫不到它（实测把这个判据加上后笔直接从设备列表消失）。"
 ]
 evidence = "底座包（matepad-dby-w09 1.39）原版 + 2026-11-28 覆盖；实测 2026-11-28 01:04 首次 Boot 即 Paired/Bonded/Connected 全绿，pen-trace 抓到压力 351~570"
+
+[[feature]]
+id = "F110"
+name = "原厂 THP 触摸栈（内核取帧 + 用户态解算）"
+group = "F1"
+owner = "C"
+status = "experimental"
+layer = ["kernel", "userspace"]
+paths = [
+  "kernel: drivers/misc/dby_thp/（7.2 树内新增，40 个文件 16,125 行；见 dby-w09-kernel 补丁 0132）",
+  "kernel: /dev/thp（misc 10,262）取帧与配置；/dev/input_mt_wrapper（misc 10,263）用户态回推触点",
+  "private: hm-sysroot/system/bin/aptouch_daemon 与 libthp*/libtsa*/libafehal<project>（第三方二进制，不随仓库分发）",
+  "services: dby-w09-services/thp/（3 个 preload 库、3 个自检工具、4 个脚本）",
+]
+units = []
+mechanism = "内核侧只做 SPI 取帧：按 125 Hz 把触控 IC 的 3257 字节原始包读进环形队列，用户态用 THP_IO_TYPE 0xB8 的 GET_FRAME 取走；坐标由 aptouch_daemon 解算后经 /dev/input_mt_wrapper 的 ioctl 回推，内核再展开成 ABS_MT 事件。与 F103 是互斥的两条路径：两者认同一个 spi14.0 节点，切换靠 SPI 的 unbind/bind 加 insmod/rmmod，dts 不需要改。"
+usage = "sh thp-up.sh 加载模块，sh thp-session.sh 起 binderfs 与 daemon，sh thp-down.sh 退回 F103。三个脚本的路径可用 SYSROOT / DAEMON / LIBDIR / LOG 覆盖。"
+verify = "cat /sys/touchscreen/touch_chip_info 为 novatech-W2599Z2700-unknown；/tmp/thp-daemon.log 出现 Pid name: W2599Z2700、feature: 0x0078、OpenLib .../libthp.so sucessfully、prpare work done；thp/README.md 的三个自检工具都不需要碰屏幕。"
+pitfalls = [
+  "project id 决定两件事：选哪条 XML 规则（进而 libthp.so 还是 libthp_v3.so），以及加载哪一套 libafehal 参数表。本机是 W2599Z2700（鸿蒙自身 touch_chip_info 报的值，与 DRM 未命中时退到的默认变体 290_20d 一致）。不要按「哪个 libafehal 里能搜到 NT36523_THP_BIN」反推 —— 四套库里都有固件，这个特征区分不了面板。",
+  "两个工程号的规则 feature 都是 0x78（bit10 = EFEATURE_DAE_V3 为 0），所以换 id 不改变选版本的结果。bit10 为 1 会强制 libthp_v3.so，该库在本机把一处 char[16] 当 std::string 解析，死在 basic_string::append。",
+  "**W2599Z2700 需要 vendor/lib64/libafehal.so 这个名字存在**，缺了 daemon 在 init_core_ops 处 self_exit（日志 dmdno:926011017 / can not load function thp_afe_open_project from library(0)）。分区里只有带项目后缀的 libafehalW2599Z<xx>.so，把本机那份拷成 libafehal.so 即可。W2599Z1300 不走这条 dlopen，所以它不需要这个名字 —— 这是两个 id 之间最容易看错的一处差异。",
+  "CONFIG_ANDROID_BINDERFS=y 时 BINDER_DEVICES 被忽略，misc 节点不自动创建，只能 mount -t binder binder /dev/binderfs 后把 binder / hwbinder / vndbinder 软链进 /dev。缺它时 daemon 的 binder 线程调 exit()，整个进程被带走。",
+  "没有 init 就没有 /dev/__properties__，__system_property_wait 立即返回，libcutils 的等待循环退化成纯用户态忙等，aptouch_binder 常驻一个核。gdb 抓栈时栈顶是 clock_gettime 而不是任何 syscall，这是判据。__system_property_area_init() 建不起 Android 10+ 的分上下文属性区（要 init 配合 selinux），镜像的 servicemanager 单独启动 SIGABRT，因此不伪造属性，只把等待有界化。",
+  "libthpsys.so 加载失败时 daemon 落 using default setting，配置对象退化成空壳，崩溃点与走错版本相同但原因不同。它依赖 libxcollie → libhiview → libjsoncpp，而镜像里的四份 libjsoncpp 都没有 libhiview 要的按值赋值符号 _ZN4Json5ValueaSES0_。从链条顶端切断：libthpsys 只用 libxcollie 的五个符号（死锁看门狗与故障上报），做替身 libxcollie.so 顶替即可，认 open library libthpsys.so sucessfully。",
+  "帧的节点值围绕基线 0x8000 无符号展开，按 int16_t 读会把 0x8016 变成 -32746，一整帧健康数据看上去全部越界。曾据此误判成帧损坏。",
+  "触点数上限走内核默认值（1 点）：本机 DT 没有 huawei,thp_input 节点，thp_parse_input_config 打 not found node, use defatle config。实际观察到两触点同时上报，更高点数未验证。",
+  "实际验证只能用手指：内核取帧、ioctl 注入、上报链路都能自证，但「帧进去之后有没有算出触点」只有真实的容性变化能验。"
+]
+evidence = "2026-12-03 实机：帧 125 Hz 且 CRC 全通（1536/1536 节点在基线 ±200 内）；daemon 走到 Pid name W2599Z2700 / feature 0x0078 / libthp.so / prpare work done；单指与多指均可用（用户确认）；整进程 CPU 12.8%，binder 线程 0 tick。内核侧 dby-w09-kernel 补丁 0132，用户态 dby-w09-services/thp/"
