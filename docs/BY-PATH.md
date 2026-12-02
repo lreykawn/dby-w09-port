@@ -327,9 +327,9 @@
 | [`F107`](features/F107.md) | usr/local/lib/matepad/screenshot-perm.db（portal 截图权限预置表，供别的程序走 portal 时用） |
 | [`F107`](features/F107.md) | var/lib/loa/powerkey.conf（电源键+音量键组合动作，默认 combo_volume_down = dby-screenshot） |
 | [`F110`](features/F110.md) | kernel: /dev/thp（misc 10,262）取帧与配置；/dev/input_mt_wrapper（misc 10,263）用户态回推触点 |
-| [`F110`](features/F110.md) | kernel: drivers/misc/dby_thp/（7.2 树内新增，40 个文件 16,125 行；见 dby-w09-kernel 补丁 0132） |
+| [`F110`](features/F110.md) | kernel: drivers/misc/dby_thp/（7.2 树内新增，40 个文件 16,222 行；见 dby-w09-kernel 补丁 0132） |
 | [`F110`](features/F110.md) | private: hm-sysroot/system/bin/aptouch_daemon 与 libthp*/libtsa*/libafehal<project>（第三方二进制，不随仓库分发） |
-| [`F110`](features/F110.md) | services: dby-w09-services/thp/（3 个 preload 库、3 个自检工具、4 个脚本） |
+| [`F110`](features/F110.md) | services: dby-w09-services/thp/（18 个文件：3 个 preload 库、6 个工具、5 个脚本、2 个 Python） |
 | [`F201`](features/F201.md) | dts: speaker-amps 桩 + PRIMARY TDM slot0..3 |
 | [`F202`](features/F202.md) | dts: &txmacro / &vamacro / &q6afedai dai@78（TX_CODEC_DMA_TX_3） |
 | [`F202`](features/F202.md) | kernel: sound/soc/codecs/lpass-tx-macro.c（+111 行） |
