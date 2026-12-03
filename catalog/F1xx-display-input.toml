@@ -18,15 +18,17 @@ paths = [
   "dts: mdss_dsi0 / mdss_dsi0_phy / mdss_dsi0_out（compatible = huawei,dby-w09-nt36523）",
 ]
 units = []
-mechanism = "panel 驱动按 DSI0 时序点亮；四块变体屏的初始化与关屏命令表内联在驱动里，probe 时读 DCS 0x00-0x09 拼出工程名与 project id 比对，先走 0x22 页、未命中再走 0x0b 页，结果在首次 init 后锁定。三档刷新率由 DRM 枚举成三个 mode，切换走一次 KMS commit，不改时钟树。"
+mechanism = "panel 驱动按 DSI0 时序点亮；四块变体屏的初始化与关屏命令表内联在驱动里，probe 时读 DCS 0x00-0x09 拼出工程名与 project id 比对，先走 0x22 页、未命中再走 0x0b 页，结果在首次 init 后锁定。读之前必须发 0x11 并等 120 ms：probe 阶段 DDIC 仍在 sleep in，不唤醒则一律无回包。读必须两条 DSI link 依次尝试：DBY-W09 是 bonded DSI，msm 的 msm_dsi_manager_cmd_xfer_trigger() 在同步模式下对 master 直接返回 false、不触发 DMA，只读 dsi[0] 永远拿 0 字节。读期间置 MIPI_DSI_MODE_LPM，否则 msm 把链路切到 HS 命令模式，与正在输出的 video 流抢同一条 link。三档刷新率由 DRM 枚举成三个 mode，切换走一次 KMS commit，不改时钟树。"
 usage = "系统设置 → 显示 → 刷新率；或 kscreen-doctor -o 看当前 mode。识别猜错导致黑屏时用内核命令行 dby_panel=<变体名> 强制指定。"
-verify = "modetest -M msm_drm -c 应列出 3 个 mode；cat /sys/class/drm/card0-DSI-1/modes。dmesg 中 `panel: 识别为 <变体>` 一行给出识别结果。"
+verify = "modetest -M msm_drm -c 应列出 3 个 mode；cat /sys/class/drm/card*-DSI-1/modes（card 号不固定，v12 上是 card1）。`panel: 识别为 <变体>（工程名 …）` 一行给出识别结果，但触摸栈起来后 dmesg 环形缓冲几分钟内就会被挤满，要用 journalctl -k -b | grep 'panel: '；开机日志已经滚掉时用 DSI 接口状态反证：connected + enabled 且跑着模式即驱动已绑定。"
 pitfalls = [
   "四块变体（110_20d / 110_a09 / 190_20d / 290_20d）命令表互不通用，发错一套是黑屏而非花屏。自动识别两轮都失败时退到 290_20d。",
   "刷新率切换只在 290_20d 上启用；其余变体页布局不同，发过去轻则无效重则花屏，它们的表本身按 60 Hz 配好。",
   "dsi0/dsi1/phy 三处任一时序写错 = 黑屏但系统活着，串口仍有日志。",
+  "读不到工程名不能反推换过屏。2026-12-02 在换屏机上看不到识别结果，据此判断「那块屏不是原装」，随后在原装屏机器上跑同款内核同样打 -EIO，判断被推翻。根因在 master link 不发命令，两块屏都读不到。",
+  "四套命令表里只有 290_20d 有实机证据：本机四次冷启动均识别为 290_20d / W2599Z2700。换屏测试机（112.32.30.120）因其长期离线，尚未用修好读取的内核复验；其余三块的命令表取自原厂运行时 DTB，未被识别路径选中过。",
 ]
-evidence = "commit 3cefc60（上游 0001-0015，panel 部分 +681 行）；变体识别见 02 仓补丁 0131；dts 面板节点 reg=<0> reset-gpios=<&tlmm 38 ACTIVE_LOW>"
+evidence = "commit 3cefc60（上游 0001-0015，panel 部分 +681 行）；变体识别见 02 仓补丁 0131；dts 面板节点 reg=<0> reset-gpios=<&tlmm 38 ACTIVE_LOW>。2026-12-03 修好读取后，本机连续四次冷启动打印 panel: 识别为 290_20d（工程名 W2599Z2700）；同一份内核在换屏机上是否读出、读出哪一串，仍未取到。"
 
 [[feature]]
 id = "F102"
