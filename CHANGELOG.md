@@ -4,6 +4,7 @@
 
 ## 2026-12-03
 
+- **1.4.52** 手写笔改走原厂 THP 通路：坐标由 AFE 帧解算，压力与倾斜走笔的 HID report `0x55`，落独立节点 `huawei,ts_pen`，不再经过笔桥合成的 uinput 设备（F110 状态改为生效中）。触摸栈由 `matepad-thp.service` 开机自启并常驻监督，daemon 退出即整栈重建，连续四次失败回滚笔桥。四块面板变体的识别在双 DSI 下真正生效：此前只读 master link，同步模式下命令不触发 DMA、读回恒为 0，开机一直退回默认表。
 - **1.4.51** 键盘盖在位时不再弹出屏幕键盘。新增 `matepad-tablet-mode`，用 uinput 上报 `SW_TABLET_MODE`，触摸模式跟随磁吸键盘；`screen-keyboard-enabled` 默认值改为 false，键盘盖取下后屏幕键盘照常弹出。`dby-selfcheck` 增加「屏幕键盘与平板模式」五项判据。
 
 ## 2026-11-30

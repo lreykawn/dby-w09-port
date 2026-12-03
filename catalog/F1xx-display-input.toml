@@ -315,17 +315,17 @@ id = "F110"
 name = "原厂 THP 触摸栈（内核取帧 + 用户态解算）"
 group = "F1"
 owner = "C"
-status = "experimental"
+status = "active"
 layer = ["kernel", "userspace"]
 paths = [
   "kernel: drivers/misc/dby_thp/（7.2 树内新增，40 个文件 16,222 行；见 dby-w09-kernel 补丁 0132）",
   "kernel: /dev/thp（misc 10,262）取帧与配置；/dev/input_mt_wrapper（misc 10,263）用户态回推触点",
   "private: hm-sysroot/system/bin/aptouch_daemon 与 libthp*/libtsa*/libafehal<project>（第三方二进制，不随仓库分发）",
-  "services: dby-w09-services/thp/（17 个文件：3 个 preload 库、5 个工具、6 个脚本、1 个 Python、Makefile）",
+  "services: dby-w09-services/thp/（20 个文件：3 个 preload 库、5 个工具、9 个脚本、1 个 Python、Makefile 与 README）",
 ]
-units = ["matepad-pen-thp.service"]
+units = ["matepad-thp.service"]
 mechanism = "内核侧只做 SPI 取帧：按 125 Hz 把触控 IC 的 3257 字节原始包读进环形队列，用户态用 THP_IO_TYPE 0xB8 的 GET_FRAME 取走；坐标由 aptouch_daemon 解算后经 /dev/input_mt_wrapper 的 ioctl 回推，内核再展开成 ABS_MT 事件。与 F103 是互斥的两条路径：两者认同一个 spi14.0 节点，切换靠 SPI 的 unbind/bind 加 insmod/rmmod，dts 不需要改。"
-usage = "sh thp-up.sh 加载模块，sh thp-session.sh 起 binderfs 与 daemon，sh thp-down.sh 退回 F103。三个脚本的路径可用 SYSROOT / DAEMON / LIBDIR / LOG 覆盖。手写笔用 pen-stack start 拉起（确认笔的 hidraw 节点后起 daemon），matepad-pen-thp.service 包了同一套动作；它与 pen-bridge 的 matepad-pen.service 互斥，启动时会把后者停掉，pen-stack stop 时交还。"
+usage = "matepad-thp.service 是开机入口，拉起 thp-super.sh：按 thp-up.sh → thp-libsync.sh → thp-session.sh 起栈，然后常驻监督 daemon，退出即整栈重建，连续四次失败回滚 matepad-pen.service。手动排障时三件事可单独跑，路径用 SYSROOT / DAEMON / LIBDIR / LOG 覆盖；thp-down.sh 退回 F103。手写笔不需要单独组件：坐标由 AFE 帧解算，压力与按键走笔的 HID report 0x55，都由 aptouch_daemon 直读 hidraw。"
 verify = "cat /sys/touchscreen/touch_chip_info 为 novatech-W2599Z2700-unknown；/tmp/thp-daemon.log 出现 Pid name: W2599Z2700、feature: 0x0078、OpenLib .../libthp.so sucessfully、prpare work done；手写笔另需 blue tooth pen init success. 与 enble_hpp3_0。thp/README.md 的自检工具都不需要碰屏幕，pen-inject 能注入完整笔轨迹验证内核到合成器这一段。"
 pitfalls = [
   "project id 决定两件事：选哪条 XML 规则（进而 libthp.so 还是 libthp_v3.so），以及加载哪一套 libafehal 参数表。本机是 W2599Z2700（鸿蒙自身 touch_chip_info 报的值，与 DRM 未命中时退到的默认变体 290_20d 一致）。不要按「哪个 libafehal 里能搜到 NT36523_THP_BIN」反推 —— 四套库里都有固件，这个特征区分不了面板。",
@@ -342,6 +342,8 @@ pitfalls = [
   "daemon 通过枚举 /dev/hidrawN 并用 HIDIOCGRAWINFO 比对 (0x12d1, 0x1091) 与 (0x12d1, 0x10a5) 来识别笔节点，命中后才调 thp_afe_set_pen_scan_mode 让触控 IC 进笔扫描模式。hidraw 节点由 BlueZ 的 HOG 建立，链路是 笔连上 → hog 插件读 GATT Report Map → uhid_create() → /dev/hidrawN。这支笔对 CCC 描述符（0x2902）的读请求返回 Read Not Permitted，是固件行为；发行版 bluez 的 hog-lib.c 在 CCC 读失败时 goto remove 并以失败状态收尾，remove_gatt_req() 只在 !status 时继续读 Report Map，于是 Report Map 永远不读、uhid_create() 不执行，节点不存在，AFE 停在无活动笔模式，日志打 disable_active_stylus。需要带修复的 bluez 包（svesnav/kubuntu-dby-w09 的 HOG 补丁，本机为 5.72-0ubuntu5.8+matepad1）：CCC 读失败仍执行 write_ccc()、status 归 0、队列空时继续读 Report Map。bluetoothd --version 只报 5.72，区分不了，要用 dpkg-query -W -f='${Version}' bluez。",
   "**压力只从笔的 HID report 0x55 来**，libthp.so 的 copy_pressure_data 从报文偏移 3..10 取，daemon 直接读 hidraw，没有中间进程。这条通路断掉时压力恒为 0，daemon 不下发 BTN_TOUCH，笔只能悬停、落笔无效——坐标事件仍然正常，所以表现是「笔能动、点不下去」，容易误判成合成器问题。判据：event6 上有 BTN_TOOL_PEN 进出、没有 ABS_PRESSURE 与 BTN_TOUCH。",
   "**hidraw 的 uevent 里 vid/pid 补零到四字节**，写成 HID_ID=0005:000012D1:000010A5。按 12D1:10A5 做子串匹配不命中，靠它判断「笔节点在不在」的脚本会静默跳过设置笔状态，日志里看不到任何错误。用 12D1.*10A5 或 000010A5 匹配。udev 规则里的 KERNELS==\"0005:12D1:10A5.*\" 是匹配 sysfs 目录名，不受影响。",
-  "实际验证只能用手指：内核取帧、ioctl 注入、上报链路都能自证，但「帧进去之后有没有算出触点」只有真实的容性变化能验。"
+  "实际验证只能用手指：内核取帧、ioctl 注入、上报链路都能自证，但「帧进去之后有没有算出触点」只有真实的容性变化能验。",
+  "**笔在这条路径上要三处二进制补丁**，否则坐标、压力一个都不出：libthp.so 0x76784 mov w20, w0 → mov w20, #1、0x75c34 函数头 → mov w0, #1 ; ret，以及内核 thp_ioctl_set_callback_events() 的 -EBUSY 早退改为覆盖写入（后者已在补丁 0132 里）。原厂不需要，是鸿蒙的笔服务经 binder 把「笔已连接」推进 libthp 的状态机；Linux 没有那个服务，AFE 报的协议号恒为 0，daemon 每轮都走 disable_active_stylus，主动关掉 IC 的笔扫描。蓝牙笔线程只建在 cur_hpp3 == 1 的分支里，/proc/<daemon>/task 里没有 aptouch_bluetoo 就是这一条没生效 —— 此时 hidraw、HOG、bluez 全是正常的，容易往错方向查。",
+  "补丁生效后日志里的 cur_hpp3 仍显示 0，打印的是 AFE 原值，判据要看 enble_hpp3_0 与 init, blue tooth pen init success. 是否出现。",
 ]
-evidence = "2026-12-03 实机：帧 125 Hz 且 CRC 全通（1536/1536 节点在基线 ±200 内）；daemon 走到 Pid name W2599Z2700 / feature 0x0078 / libthp.so / prpare work done；单指与多指均可用（用户确认）；整进程 CPU 12.8%，binder 线程 0 tick。手写笔：event6 huawei,ts_pen 上报 BTN_TOOL_PEN 126 次、X 0..12799 / Y 0..17540 / 压力 0..3666 / 倾斜 ±58，libinput 出完整 TABLET_TOOL_PROXIMITY / TIP / AXIS 序列；忽略 DBY-W09 M-Pencil 后 30 秒画圈期间该节点事件归零。2026-12-03 起改走原生 HOG：装 5.72-0ubuntu5.8+matepad1 后由内核建出 hidraw0（HID_NAME=M-Pencil、HID_ID=0005:000012D1:000010A5），aptouch_daemon 直读，用户态无桥接进程，落笔与压力正常（用户确认）。内核侧 dby-w09-kernel 补丁 0132，用户态 dby-w09-services/thp/"
+evidence = "2026-12-03 实机：帧 125 Hz 且 CRC 全通（1536/1536 节点在基线 ±200 内）；daemon 走到 Pid name W2599Z2700 / feature 0x0078 / libthp.so / prpare work done；单指与多指均可用（用户确认）；整进程 CPU 12.8%，binder 线程 0 tick。手写笔：event6 huawei,ts_pen 上报 BTN_TOOL_PEN 126 次、X 0..12799 / Y 0..17540 / 压力 0..3666 / 倾斜 ±58，libinput 出完整 TABLET_TOOL_PROXIMITY / TIP / AXIS 序列；忽略 DBY-W09 M-Pencil 后 30 秒画圈期间该节点事件归零。2026-12-03 起改走原生 HOG：装 5.72-0ubuntu5.8+matepad1 后由内核建出 hidraw0（HID_NAME=M-Pencil、HID_ID=0005:000012D1:000010A5），aptouch_daemon 直读，用户态无桥接进程，落笔与压力正常（用户确认）。内核侧 dby-w09-kernel 补丁 0132，用户态 dby-w09-services/thp/。2026-12-03 19:00 起走原生 AFE 出笔：三处补丁后 event6 有连续的 ABS_X/Y、ABS_TILT_X/Y 在 ±15 内、落笔 BTN_TOUCH=1、ABS_PRESSURE 千级，用户确认手写可用；aptouch_daemon 连跑数小时未退，systemd 侧由 thp-super.sh 兜住自退。"

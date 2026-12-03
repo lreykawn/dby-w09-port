@@ -2,7 +2,7 @@
 
 > 本页由 `tools/gen.py` 从 `catalog/*.toml` 生成，**不要手改**。
 
-共 **110** 项。状态分布：生效中 87 ｜ 装了但被条件挡住 1 ｜ 已被取代（待清理） 18 ｜ 实验 3 ｜ 调试工具（不该出包） 1
+共 **110** 项。状态分布：生效中 88 ｜ 装了但被条件挡住 1 ｜ 已被取代（待清理） 18 ｜ 实验 2 ｜ 调试工具（不该出包） 1
 
 归属分布：A 自研 82 ｜ B 参考改写 13 ｜ C 第三方源码 2 ｜ D 第三方二进制（无源） 13
 
@@ -19,7 +19,7 @@
 | [`F107`](features/F107.md) | 旋转感知音量键 | A | 生效中 | matepad-volkeys.service |
 | [`F108`](features/F108.md) | 音量键提示音 | A | 生效中 | dby-volume-beep.service |
 | [`F109`](features/F109.md) | 笔常驻回连（matepad-pen-pair，2026-11-28 覆盖底座） | A | 生效中 | matepad-pen-pair.service |
-| [`F110`](features/F110.md) | 原厂 THP 触摸栈（内核取帧 + 用户态解算） | C | 实验 | matepad-pen-thp.service |
+| [`F110`](features/F110.md) | 原厂 THP 触摸栈（内核取帧 + 用户态解算） | C | 生效中 | matepad-thp.service |
 
 ## F2 · 音频与影像
 
