@@ -2,9 +2,9 @@
 
 > 本页由 `tools/gen.py` 从 `catalog/*.toml` 生成，**不要手改**。
 
-共 **110** 项。状态分布：生效中 88 ｜ 装了但被条件挡住 1 ｜ 已被取代（待清理） 18 ｜ 实验 2 ｜ 调试工具（不该出包） 1
+共 **111** 项。状态分布：生效中 89 ｜ 装了但被条件挡住 1 ｜ 已被取代（待清理） 18 ｜ 实验 2 ｜ 调试工具（不该出包） 1
 
-归属分布：A 自研 82 ｜ B 参考改写 13 ｜ C 第三方源码 2 ｜ D 第三方二进制（无源） 13
+归属分布：A 自研 82 ｜ B 参考改写 14 ｜ C 第三方源码 2 ｜ D 第三方二进制（无源） 13
 
 ## F1 · 显示与输入
 
@@ -20,6 +20,7 @@
 | [`F108`](features/F108.md) | 音量键提示音 | A | 生效中 | dby-volume-beep.service |
 | [`F109`](features/F109.md) | 笔常驻回连（matepad-pen-pair，2026-11-28 覆盖底座） | A | 生效中 | matepad-pen-pair.service |
 | [`F110`](features/F110.md) | 原厂 THP 触摸栈（内核取帧 + 用户态解算） | C | 生效中 | matepad-thp.service |
+| [`F111`](features/F111.md) | mutter 笔拾取修正（proximity 与 tablet tool 焦点） | B | 生效中 | — |
 
 ## F2 · 音频与影像
 
