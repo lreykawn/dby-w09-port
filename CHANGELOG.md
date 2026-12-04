@@ -2,6 +2,10 @@
 
 版本号在本仓库内递增，与 git 提交对应。条目只记行为变化，即读者能观察到什么不同。实测结论、事故经过与判断过程记在 `docs/`。
 
+## 2026-12-05
+
+- **1.4.58** 磁吸键盘吸上时，概览搜索框不再弹出屏幕键盘。1.4.57 只关掉了 a11y 开关，而 gnome-shell 还有一条与它并联的通路：最近一次输入设备是触摸屏且 touch-mode 为真时，键盘 actor 会被重新创建，概览搜索框（shell 自己的 `Clutter.Text`）聚焦时直接打开。本机没有 `SW_TABLET_MODE`，touch-mode 恒真，手指一碰屏幕这条就成立，a11y 键为假也拦不住。扩展现在同时把 `KeyboardManager._lastDeviceIsTouchscreen` 覆写成恒假并主动重建一次状态，键盘消失时还原；新增状态探针 `/tmp/dby-osk-state`，给出 `kb/a11y/actor/visible/suppressed` 五项，便于远程核对（F723）。
+
 ## 2026-12-04
 
 - **1.4.57** 磁吸键盘吸上时不再弹屏幕键盘。GNOME 侧没有 `SW_TABLET_MODE`（键盘是 BLE HID，内核不知道它吸上了），mutter 的 touch-mode 因此恒为真，点输入框照弹。`dby-osk` 扩展改为每秒解析一次 `/proc/bus/input/devices`：只要有设备声明了 `KEY_Q`/`KEY_A`/`KEY_Z`/`KEY_SPACE` 四个键码，就把 a11y 的 `screen-keyboard-enabled` 置假（该键为假时 gnome-shell 不创建键盘 actor，概览搜索框也不弹），键盘消失后再置真，焦点到来时照常弹出。笔的两个 HID 节点与 BRLTTY 的虚拟键盘按名称排除。`/run/dby-osk-force` 可写 `present`/`absent` 强制两种状态，便于拆不下键盘时验证（F723）。
