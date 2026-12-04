@@ -290,6 +290,7 @@
 | `usr/share/dby-w09-extra/overrides/usr/local/sbin/matepad-chargeled-linux70` | [`F403`](features/F403.md) 充电指示灯（active） |
 | `usr/share/dby-w09-extra/overrides/usr/local/sbin/matepad-sensord` | [`F407`](features/F407.md) 传感器守护（加速度 / 光 / 色温）（active） |
 | `usr/share/dby-w09-extra/overrides/usr/local/sbin/matepad-suspend` | [`F404`](features/F404.md) 深度休眠（s2ram）（active） |
+| `usr/share/gnome-shell/extensions/dby-osk@dby.w09/extension.js` | [`F723`](features/F723.md) 屏幕键盘跟随磁吸键盘（GNOME 扩展内判定）（active） |
 | `usr/share/icons/hicolor` | [`F713`](features/F713.md) 品牌与图标（active） |
 | `usr/share/icons/hicolor/scalable/apps/com.github.maliit.keyboard.svg` | [`F713`](features/F713.md) 品牌与图标（active） |
 | `usr/share/icons/hicolor/scalable/apps/maliit-keyboard.svg` | [`F713`](features/F713.md) 品牌与图标（active） |
