@@ -324,12 +324,15 @@ paths = [
   "kernel: drivers/misc/dby_thp/（7.2 树内新增，42 个文件 16,254 行；见 dby-w09-kernel 补丁 0132）",
   "kernel: /dev/thp（misc 10,262）取帧与配置；/dev/input_mt_wrapper（misc 10,263）用户态回推触点",
   "private: hm-sysroot/system/bin/aptouch_daemon 与 libthp*/libtsa*/libafehal<project>（第三方二进制，不随仓库分发）",
+  "rootfs: /opt/dby-thp/candidates（工程号与固件的候选表），/opt/dby-thp/bin/dby-thp-{super,up,project,session}.sh",
+  "rootfs: /lib/firmware/novatek/NT36523_THP1300.bin（原装总成）与 NT36523_Z1300.bin（换屏总成）",
+  "tools: dist/pkg/extract-nvt-fw.py（按 NVT 结尾从 libafehal<project>.so 反推固件）",
   "services: dby-w09-services/thp/（20 个文件：3 个 preload 库、5 个工具、9 个脚本、1 个 Python、Makefile 与 README）",
 ]
 units = ["matepad-thp.service"]
 mechanism = "内核侧只做 SPI 取帧：按 125 Hz 把触控 IC 的 3257 字节原始包读进环形队列，用户态用 THP_IO_TYPE 0xB8 的 GET_FRAME 取走；坐标由 aptouch_daemon 解算后经 /dev/input_mt_wrapper 的 ioctl 回推，内核再展开成 ABS_MT 事件。与 F103 是互斥的两条路径：两者认同一个 spi14.0 节点，切换靠 SPI 的 unbind/bind 加 insmod/rmmod，dts 不需要改。"
-usage = "matepad-thp.service 是开机入口，拉起 thp-super.sh：按 thp-up.sh → thp-libsync.sh → thp-session.sh 起栈，然后常驻监督 daemon，退出即整栈重建，连续四次失败回滚 matepad-pen.service。手动排障时三件事可单独跑，路径用 SYSROOT / DAEMON / LIBDIR / LOG 覆盖；thp-down.sh 退回 F103。手写笔不需要单独组件：坐标由 AFE 帧解算，压力与按键走笔的 HID report 0x55，都由 aptouch_daemon 直读 hidraw。"
-verify = "cat /sys/touchscreen/touch_chip_info 为 novatech-W2599Z2700-unknown；/tmp/thp-daemon.log 出现 Pid name: W2599Z2700、feature: 0x0078、OpenLib .../libthp.so sucessfully、prpare work done；手写笔另需 blue tooth pen init success. 与 enble_hpp3_0。thp/README.md 的自检工具都不需要碰屏幕，pen-inject 能注入完整笔轨迹验证内核到合成器这一段。"
+usage = "matepad-thp.service 是开机入口，拉起 dby-thp-super.sh：按 dby-thp-project.sh 取出候选 → dby-thp-up.sh insmod → dby-thp-session.sh 起 daemon，然后常驻监督，退出即整栈重建。工程号不再靠面板自读，而是按 candidates 表逐个试，判据是 daemon 活过 15 s；成功后把工程号与后端写进 /var/lib/dby-thp/{project-id,backend}，此后开机只剩一个候选、零试错开销。THP 两个候选都失败时转 novatek_n9z 判定接管，它每次 probe 都硬件复位触摸芯片，判据是 dmesg 新增一行 AFE ready。手工钉死某块屏：解开 /etc/default/dby-thp 的 THP_PROJECT_ID；回到自动试错：删掉状态文件。手动排障时脚本可单独跑，路径用 SYSROOT / DAEMON / LIBDIR / LOG 覆盖；回滚到 F103 用 dby-thp-down.sh。手写笔不需要单独组件：坐标由 AFE 帧解算，压力与按键走笔的 HID report 0x55，都由 aptouch_daemon 直读 hidraw。"
+verify = "cat /sys/touchscreen/touch_chip_info 为 novatech-<工程号>-unknown；/tmp/thp-daemon.log 出现 Pid name: W2599Z2700、feature: 0x0078、OpenLib .../libthp.so sucessfully、prpare work done；手写笔另需 blue tooth pen init success. 与 enble_hpp3_0。换屏机还要看两条：/var/lib/dby-thp/project-id 为 W2599Z1300 且 backend 为 thp（THP 起栈）或 n9z（THP 失败后由驱动接管，此时没有笔），以及 /tmp/thp-super.log 里「锁定工程号」与 `esd_recovery=1` 两行都在（说明试错期确实暂停过、成功后已恢复）。thp/README.md 的自检工具都不需要碰屏幕，pen-inject 能注入完整笔轨迹验证内核到合成器这一段。"
 pitfalls = [
   "project id 决定两件事：选哪条 XML 规则（进而 libthp.so 还是 libthp_v3.so），以及加载哪一套 libafehal 参数表。本机是 W2599Z2700（鸿蒙自身 touch_chip_info 报的值，与 DRM 未命中时退到的默认变体 290_20d 一致）。不要按「哪个 libafehal 里能搜到 NT36523_THP_BIN」反推 —— 四套库里都有固件，这个特征区分不了面板。",
   "两个工程号的规则 feature 都是 0x78（bit10 = EFEATURE_DAE_V3 为 0），所以换 id 不改变选版本的结果。bit10 为 1 会强制 libthp_v3.so，该库在本机把一处 char[16] 当 std::string 解析，死在 basic_string::append。",
@@ -349,6 +352,10 @@ pitfalls = [
   "实际验证只能用手指：内核取帧、ioctl 注入、上报链路都能自证，但「帧进去之后有没有算出触点」只有真实的容性变化能验。",
   "**笔在这条路径上要三处二进制补丁**，否则坐标、压力一个都不出：libthp.so 0x76784 mov w20, w0 → mov w20, #1、0x75c34 函数头 → mov w0, #1 ; ret，以及内核 thp_ioctl_set_callback_events() 的 -EBUSY 早退改为覆盖写入（后者已在补丁 0132 里）。原厂不需要，是鸿蒙的笔服务经 binder 把「笔已连接」推进 libthp 的状态机；Linux 没有那个服务，AFE 报的协议号恒为 0，daemon 每轮都走 disable_active_stylus，主动关掉 IC 的笔扫描。蓝牙笔线程只建在 cur_hpp3 == 1 的分支里，/proc/<daemon>/task 里没有 aptouch_bluetoo 就是这一条没生效 —— 此时 hidraw、HOG、bluez 全是正常的，容易往错方向查。",
   "补丁生效后日志里的 cur_hpp3 仍显示 0，打印的是 AFE 原值，判据要看 enble_hpp3_0 与 init, blue tooth pen init success. 是否出现。",
+  "**工程号与固件必须成对，错配的后果不只是没有触摸**：触摸 IC 片内没有固件，每次上电由主机把固件写进 SRAM。写进去的是另一块屏的固件时 AFE 起不来，触摸栈放弃，而面板驱动的 ESD 守卫发现 TE 标志持续为高就每 5 s 重灌一次 DDIC 初始化表，5 次后放弃 —— 屏上看到的就是花屏。判据是 ESD 计数：正常机器开机自愈一次即稳定，错配时每 5 s 一条、直到放弃。2026-12-02 的对照实验确认执行者是 ESD 恢复、触发者是触摸驱动：`rmmod novatek_n9z` 之后计数停在 9 不再增长。",
+  "**候选试错期间必须暂停面板 ESD 重置**：判据无法从硬件拿到（见下一条），试错就是往触摸 IC 里写一遍不确定对不上的固件。supervisor 在起栈前把 `esd_recovery` 置 0，确认某个候选成功后才恢复；两个候选都失败时保持 0，代价是没有触摸，收益是屏不会被写乱。参数是 0644 的 module_param，运行期写入即时生效（ESD 工作线程每轮 READ_ONCE 它）。",
+  "**面板 DCS 读工程名不可依赖，选型只能按结果试**：`dby_w09_detect()` 按 0x22 / 0x0b 页读 10 字符工程名，原装机在补齐「两条 link 依次读 + 先发 0x11 等 120 ms + LPM」后四次冷启动读到过 290_20d，此后又持续 `Invalid response cmd`；换屏机从未读通过（-EIO / -5）。所以 candidates 表按位逐个试，成功后固化到状态文件。THP 全败时用 novatek_n9z 判定：它每次 probe 都硬件复位芯片，AFE 是否 ready 是硬判据，比 daemon 存活更可信；n9z 的 insmod 必须显式传 `fw_name` 与 `no_download=0`，因为 /etc/modprobe.d 里写的是 `no_download=1` —— 那是给误加载兜底的，宁可没触摸也不灌错固件。",
+  "**换屏总成的固件只能按 NVT 结尾反推提取**：`libafehalW2599Z1300.so` 里固件是连续一段，末 3 字节是 ASCII `NVT`，总长 0x30000。按固定偏移截 0x30000 字节得到的是 THP1300 的内容（196608 B、sha256 `b7633e1e…`），与正确那份（`bf0faac1…88533`）大小相同、只差起点，因此不能靠长度或「lib 里搜得到」判断。工具 `dist/pkg/extract-nvt-fw.py --expect bf0faac1`；镜像验收比的是末 3 字节是否为 `NVT`。",
 ]
 evidence = "2026-12-03 实机：帧 125 Hz 且 CRC 全通（1536/1536 节点在基线 ±200 内）；daemon 走到 Pid name W2599Z2700 / feature 0x0078 / libthp.so / prpare work done；单指与多指均可用（用户确认）；整进程 CPU 12.8%，binder 线程 0 tick。手写笔：event6 huawei,ts_pen 上报 BTN_TOOL_PEN 126 次、X 0..12799 / Y 0..17540 / 压力 0..3666 / 倾斜 ±58，libinput 出完整 TABLET_TOOL_PROXIMITY / TIP / AXIS 序列；忽略 DBY-W09 M-Pencil 后 30 秒画圈期间该节点事件归零。2026-12-03 起改走原生 HOG：装 5.72-0ubuntu5.8+matepad1 后由内核建出 hidraw0（HID_NAME=M-Pencil、HID_ID=0005:000012D1:000010A5），aptouch_daemon 直读，用户态无桥接进程，落笔与压力正常（用户确认）。内核侧 dby-w09-kernel 补丁 0132，用户态 dby-w09-services/thp/。2026-12-03 19:00 起走原生 AFE 出笔：三处补丁后 event6 有连续的 ABS_X/Y、ABS_TILT_X/Y 在 ±15 内、落笔 BTN_TOUCH=1、ABS_PRESSURE 千级，用户确认手写可用；aptouch_daemon 连跑数小时未退，systemd 侧由 thp-super.sh 兜住自退。"
 

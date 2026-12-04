@@ -329,7 +329,10 @@
 | [`F110`](features/F110.md) | kernel: /dev/thp（misc 10,262）取帧与配置；/dev/input_mt_wrapper（misc 10,263）用户态回推触点 |
 | [`F110`](features/F110.md) | kernel: drivers/misc/dby_thp/（7.2 树内新增，42 个文件 16,254 行；见 dby-w09-kernel 补丁 0132） |
 | [`F110`](features/F110.md) | private: hm-sysroot/system/bin/aptouch_daemon 与 libthp*/libtsa*/libafehal<project>（第三方二进制，不随仓库分发） |
+| [`F110`](features/F110.md) | rootfs: /lib/firmware/novatek/NT36523_THP1300.bin（原装总成）与 NT36523_Z1300.bin（换屏总成） |
+| [`F110`](features/F110.md) | rootfs: /opt/dby-thp/candidates（工程号与固件的候选表），/opt/dby-thp/bin/dby-thp-{super,up,project,session}.sh |
 | [`F110`](features/F110.md) | services: dby-w09-services/thp/（20 个文件：3 个 preload 库、5 个工具、9 个脚本、1 个 Python、Makefile 与 README） |
+| [`F110`](features/F110.md) | tools: dist/pkg/extract-nvt-fw.py（按 NVT 结尾从 libafehal<project>.so 反推固件） |
 | [`F111`](features/F111.md) | patch: clutter/clutter/clutter-main.c（clutter_stage_handle_event 的 CLUTTER_PROXIMITY_OUT 分支） |
 | [`F111`](features/F111.md) | patch: clutter/clutter/clutter-stage.c（clutter_stage_update_device_for_event、clutter_stage_clear_device_for_event） |
 | [`F111`](features/F111.md) | patch: src/wayland/meta-wayland-tablet-tool.c（meta_wayland_tablet_tool_update 的 CLUTTER_PROXIMITY_OUT 分支） |
