@@ -329,3 +329,25 @@ pitfalls = [
   "**huaniang 的 /exec 单条命令不能超过约 4 KB**：超出后 pty 行缓冲把命令截断，`printf '%s' '…'` 的引号不闭合，任务永远停在 running 并把队列堵死（后续请求全返回 409）。传文件时按 900 B 一段追加到设备上的临时文件，再 `base64 -d` 还原。卡住的任务用 `DELETE /api/v1/tasks/<tid>` 清掉。",
 ]
 evidence = "2026-12-04 测试者机（W2599Z1300，michaelma）实测：键盘在位时点输入框弹出屏幕键盘；部署首版并重启 gdm3 后 a11y 键自动变 false、日志 `hardware keyboard present`，写 /run/dby-osk-force=absent 后变 true 并记 `absent`。同日深夜复测：a11y 已为 false，概览里点搜索框仍弹键盘，定位到与 a11y 并联的 autoEnabled 分支（触摸屏成为最后输入设备时重建 actor）；加入 _lastDeviceIsTouchscreen 覆写并重启会话后，探针为 kb=present a11y=false actor=no suppressed=yes，测试者确认概览搜索框不再弹，强制 absent 时 actor 恢复。"
+
+[[feature]]
+id = "F724"
+name = "触摸与笔拖动窗口的边缘吸附"
+group = "F7"
+owner = "A"
+status = "active"
+layer = ["userspace"]
+paths = [
+  "usr/local/share/gnome-shell/extensions/tiling-assistant@ubuntu.com/src/extension/moveHandler.js（覆盖版；源在构建区 dist/pkg/aux/gnome-extensions/tiling-assistant@ubuntu.com/）",
+]
+units = []
+mechanism = "Ubuntu 自带的 Tiling Assistant 启用时把 `org.gnome.mutter edge-tiling` 覆写成 false，吸附由它自己的 `MoveHandler` 实现。该实现的所有边缘判定都取 `global.get_pointer()`，而触摸拖动不更新 core pointer——Clutter 的指针状态与触摸序列是两套，坐标始终停在按下前的旧值，因此手触与笔触永远算不到边缘，鼠标不受影响。覆盖版在拖动开始前从 `global.stage` 的 `captured-event` 记下 `TOUCH_BEGIN` 的落点（grab 一旦开始，mutter 用 `clutter_stage_grab` 把事件独占给 drag helper actor，扩展收不到后续事件），换算成相对窗口左上角的偏移；新增 `_effectivePointer()` 在触摸拖动时返回 `窗口 rect + 偏移`，随窗口移动，鼠标仍返回真实指针。没收到 `TOUCH_BEGIN` 时以「指针 2 px 内不动而窗口位移超过 6 px」判为触摸，偏移退化为窗口中心。"
+usage = "自动。手指或笔把窗口拖到屏幕左右边缘出现半屏预览、拖到顶部出现最大化预览，松手后照常吸附与弹出 snap assist。"
+verify = "`gsettings get org.gnome.mutter edge-tiling` 为 false 且 `gnome-extensions info tiling-assistant@ubuntu.com` 的路径是 `/usr/local/share/…`（说明覆盖版在跑）。手指拖窗口到左右边缘应出现半屏预览，顶部应出现最大化预览；鼠标拖动行为与改动前一致。"
+pitfalls = [
+  "**覆盖版不能放用户目录**：Ubuntu 的 session mode 不加载 `~/.local/share/gnome-shell/extensions` 里的系统扩展，日志只有一行 `Found user extension …, but not loading from … as part of session mode`，静默回落到 `/usr/share` 的原版，改完看不出任何异常。放在 `/usr/local/share/gnome-shell/extensions/` 会被接受并优先于系统版（`already installed in /usr/local/share/…; /usr/share/… will not be loaded`）。",
+  "**别指望在 grab 期间取触摸坐标**：`clutter_stage_grab` 之后事件只派发给 drag helper actor，stage 的 `captured-event` 收不到。唯一的窗口期是 grab 开始之前那一次 `TOUCH_BEGIN`，必须在扩展常驻监听里提前记下来。",
+  "**触摸偏移取的是落点相对窗口的位置**，不是窗口边缘。TOUCH_BEGIN 没收到时退化为窗口中心，此时左右吸附需要把窗口拖出一半才触发，表现为「有时候很迟钝」——先查这条，再怀疑判定阈值。",
+  "**这是一份对发行版包的覆盖**：`/usr/local` 不在 dpkg 的路径里，apt 升级 tiling-assistant 不会删除它，但会让旧代码跑在新版 shell 与扩展之上。升级该包后要重新对齐源码再覆盖一次。",
+]
+evidence = "2026-12-05 用户原装机（W2599Z2700）实测：覆盖前手触拖窗口到左右边缘无预览、鼠标正常；覆盖后扩展 ACTIVE、`edge-tiling` 为 false，手触拖动恢复边缘吸附，用户确认可用。"

@@ -4,6 +4,7 @@
 
 ## 2026-12-05
 
+- **1.4.59** 手触与笔触拖动窗口恢复边缘吸附。Ubuntu 的 Tiling Assistant 接管吸附后把 `edge-tiling` 置为 false，自己的判定全部取 `global.get_pointer()`，而触摸拖动不更新指针，坐标停在原位，所以只有鼠标能吸附。现以覆盖方式安装一份改过的 `moveHandler.js`：在拖动开始前记下 `TOUCH_BEGIN` 落点，换算成相对窗口的偏移，触摸时用它跟随窗口移动做边缘判定，鼠标路径不变。覆盖放 `/usr/local/share/gnome-shell/extensions/`，Ubuntu 的 session mode 不加载用户目录里的系统扩展（F724）。
 - **1.4.58** 磁吸键盘吸上时，概览搜索框不再弹出屏幕键盘。1.4.57 只关掉了 a11y 开关，而 gnome-shell 还有一条与它并联的通路：最近一次输入设备是触摸屏且 touch-mode 为真时，键盘 actor 会被重新创建，概览搜索框（shell 自己的 `Clutter.Text`）聚焦时直接打开。本机没有 `SW_TABLET_MODE`，touch-mode 恒真，手指一碰屏幕这条就成立，a11y 键为假也拦不住。扩展现在同时把 `KeyboardManager._lastDeviceIsTouchscreen` 覆写成恒假并主动重建一次状态，键盘消失时还原；新增状态探针 `/tmp/dby-osk-state`，给出 `kb/a11y/actor/visible/suppressed` 五项，便于远程核对（F723）。
 
 ## 2026-12-04

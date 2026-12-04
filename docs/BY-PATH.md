@@ -404,6 +404,7 @@
 | [`F721`](features/F721.md) | tools/gnome-panel/patch-power.py + deploy.sh + rollback.sh + README（打补丁与重建流程；源码在设备 ~/gcc-src/gnome-control-center-46.7） |
 | [`F721`](features/F721.md) | usr/share/dby-w09-extra/overrides/usr/bin/gnome-control-center（包里那份，postinst 盖到 /usr/bin；md5 fab0fa2e） |
 | [`F722`](features/F722.md) | etc/dconf/db/local.d/00-dby-input-sources（screen-keyboard-enabled 置 false） |
+| [`F724`](features/F724.md) | usr/local/share/gnome-shell/extensions/tiling-assistant@ubuntu.com/src/extension/moveHandler.js（覆盖版；源在构建区 dist/pkg/aux/gnome-extensions/tiling-assistant@ubuntu.com/） |
 | [`F801`](features/F801.md) | uboot: board/dby-w09.env 的 bootargs |
 | [`F801`](features/F801.md) | 设备上 /proc/cmdline |
 | [`F802`](features/F802.md) | uboot: board/dby-w09.env 的 bootmenu_style / bootmenu_0..5 |
