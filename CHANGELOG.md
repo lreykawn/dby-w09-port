@@ -4,7 +4,7 @@
 
 ## 2026-12-04
 
-- **1.4.53** 修复笔「点完拿开再点」失效：`proximity_out` 之后 tablet tool 的焦点缓存不刷新，客户端收不到新的 `proximity_in`，下一次落笔的 motion 与 button 被整体丢弃。同时修复笔离开感应面后顶栏按钮与 Activities 的 `:hover` 不退（`proximity` 事件不带坐标，原生按 `(0,0)` 拾取，且离开时既不重拾取也不投递 LEAVE）。改动在 mutter，包版本 `+dby14`（F111）。
+- **1.4.53** 修复笔「点完拿开再点」失效：`proximity_out` 之后 tablet tool 的焦点缓存不刷新，客户端收不到新的 `proximity_in`，下一次落笔的 motion 与 button 被整体丢弃。同时修复笔离开感应面后顶栏按钮与 Activities 的 `:hover` 不退（`proximity` 事件不带坐标，原生按 `(0,0)` 拾取，且离开时既不重拾取也不投递 LEAVE）。改动在 mutter，包版本 `+dby14`（F111）。笔的 HOG 忽略规则改为按后缀通配（`*M-Pencil*Mouse` / `*M-Pencil*Keyboard`），新配对代次的笔不再漏成额外指针。
 
 ## 2026-12-03
 
