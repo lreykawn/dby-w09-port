@@ -402,13 +402,23 @@
 | [`F722`](features/F722.md) | etc/dconf/db/local.d/00-dby-input-sources（screen-keyboard-enabled 置 false） |
 | [`F801`](features/F801.md) | uboot: board/dby-w09.env 的 bootargs |
 | [`F801`](features/F801.md) | 设备上 /proc/cmdline |
-| [`F802`](features/F802.md) | uboot commit 901195c（E1 定版） |
-| [`F802`](features/F802.md) | uboot: board/dby-w09.env 的 bootmenu_* 与 bootmenu_font/style |
+| [`F802`](features/F802.md) | uboot: board/dby-w09.env 的 bootmenu_style / bootmenu_0..5 |
+| [`F802`](features/F802.md) | uboot: cmd/bootmenu.c 的 focus_render() 与 focus_fit() |
+| [`F802`](features/F802.md) | uboot: patches/0008-bootmenu-focus.patch |
 | [`F803`](features/F803.md) | uboot: boot_main / boot_a / boot_b / boot_linux=run boot_main || run boot_a |
 | [`F804`](features/F804.md) | fastboot=fastboot -l $fastboot_addr_r usb 0 |
 | [`F804`](features/F804.md) | uboot: button_cmd_0 = run fastboot（Volume Down） |
 | [`F805`](features/F805.md) | uboot commit 8118d81（自动留底）、b87f476（verify 子命令） |
 | [`F805`](features/F805.md) | uboot: dby-recovery.sh |
 | [`F806`](features/F806.md) | uboot: boot_harmonyos=bcb load scsi 0 misc && bcb clear command && bcb store && reset |
+| [`F807`](features/F807.md) | uboot: drivers/video/simplefb.c（逻辑画布） |
+| [`F807`](features/F807.md) | uboot: drivers/video/video-uclass.c 的 video_flush_copy() / video_flush_dcache() |
+| [`F807`](features/F807.md) | uboot: dts 里 framebuffer 节点的 rot-out = <90> |
+| [`F807`](features/F807.md) | uboot: include/video.h 的 video_uc_plat.copy_rot |
+| [`F807`](features/F807.md) | uboot: patches/0009-video-rot90-landscape-menu.patch |
+| [`F808`](features/F808.md) | kernel: drivers/video/backlight/rt8555_bl.c（probe 时不写亮度） |
+| [`F808`](features/F808.md) | uboot: arch/arm/mach-snapdragon/dby-rt8555.c |
+| [`F808`](features/F808.md) | uboot: dts 的 &i2c11 |
+| [`F808`](features/F808.md) | uboot: patches/0010-backlight-rt8555-full-scale.patch |
 | [`F912`](features/F912.md) | dts/dby-w09-usbdp.dtsi（3,230 B，11-18） |
 | [`F913`](features/F913.md) | private: dby-w09-dp-links.dtsi（2,049 B，11-24） |
