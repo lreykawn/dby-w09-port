@@ -278,7 +278,7 @@ pitfalls = [
   "**别再开独立面板**：第一版是新增 `panels/matepad/` 一个「MatePad」栏，把配对和充电上限塞在一起；该方案已弃用。充电上限归电源、配对归蓝牙（后来发现配对根本不需要界面），独立栏已删。",
   "**蓝牙页那个「配对新笔」按钮已撤**（2026-11-29）：笔从磁吸取下就由守护进程 F109 自动配对，日常用不到；换新笔用 `sudo dby-pen-pair`。补丁脚本 `patch-bluetooth.py` 一并删除，蓝牙面板源码已还原成上游原样。",
 ]
-evidence = "2026-11-29 设备上编 46.7-0ubuntu0.24.04.6（704 个目标全过），二进制 md5 见 CHANGELOG；冒烟 power/bluetooth 各跑 5 s 无 stderr"
+evidence = "2026-11-29 设备上编 46.7-0ubuntu0.24.04.6（704 个目标全过）；冒烟 power/bluetooth 各跑 5 s 无 stderr"
 
 
 [[feature]]

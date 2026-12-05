@@ -13,7 +13,7 @@ LISTING ?=
 KERNEL_MAIN ?= $(HOME)/src/dby-w09-kernel-main
 
 .PHONY: all gen check coverage probes clean help preflight check-dts link-dts sums-dts \
-        gate2 gate2-report residue check-changelog
+        gate2 gate2-report residue
 
 all: check gen
 
@@ -25,7 +25,6 @@ help:
 	@echo "make gate2-report 同上，但只报告不失败（已知残留期用）"
 	@echo "make residue      打印「已被取代、不该进镜像」的路径清单（给打包链用）"
 	@echo "make check-dts    核对板级 dts 单份且干净（构建树软链、SHA256SUMS、dp-links、私货）"
-	@echo "make check-changelog 每个 git tag 都要有 CHANGELOG 小节"
 	@echo "make link-dts     把构建树 dts/ 建成指向本仓库的相对软链（幂等）"
 	@echo "make sums-dts     有意改了 dts 之后重算 dts/SHA256SUMS"
 	@echo "make preflight    出包前跑：check + check-dts"
@@ -65,9 +64,6 @@ residue:
 check-dts:
 	./tools/check-dts.sh "$(KERNEL_MAIN)"
 
-check-changelog:
-	./tools/check-changelog.sh
-
 # 设备侧 python 的静态闸：py_compile 只查语法，抓不到 NameError。
 # 2026-11-28 就是因为 `handle_panel()` 里一个未定义的 `a` 让服务崩了 12 次，
 # 而 `systemctl is-active` 在两次崩溃之间照样报 active。必须让 F821 硬失败。
@@ -82,8 +78,8 @@ sums-dts:
 	@cd dts && sha256sum sm8250-huawei-dby-w09.dts dby-w09-dp.dtsi > SHA256SUMS
 	@echo "已重写 dts/SHA256SUMS" && cat dts/SHA256SUMS
 
-preflight: check check-py gate2-report check-dts check-changelog
-	@echo "闸 1（catalog 自洽）+ 闸 2（镜像双向）+ dts 单份 + CHANGELOG↔tag 跑完。"
+preflight: check check-py gate2-report check-dts
+	@echo "闸 1（catalog 自洽）+ 闸 2（镜像双向）+ dts 单份跑完。"
 	@echo "注意：preflight 用 gate2-report，只报告不失败 —— 当前镜像还有已登记的残留"
 	@echo "      （F902/F903/F904/F907/F914/F917）。要出包就先跑 make gate2 看到 0 条。"
 

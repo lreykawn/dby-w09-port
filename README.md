@@ -180,7 +180,7 @@ fix(F906): 删掉 bluetoothd -P input 覆盖
 chore(catalog): F902 标 deprecated
 ```
 
-如此 `git log --grep F906` 可查到某一功能的完整历史。完整约定见 [`CONTRIBUTING.md`](CONTRIBUTING.md)，版本变更见 [`CHANGELOG.md`](CHANGELOG.md)。
+如此 `git log --grep F906` 可查到某一功能的完整历史。完整约定见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
 
 编号在组内不复用。删除的功能保留编号，状态改为 `deprecated`。排查时优先查阅 `deprecated` 条目。
 
