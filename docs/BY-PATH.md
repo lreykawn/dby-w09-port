@@ -51,6 +51,7 @@
 | `etc/systemd/system/dby-selfcheck.service` | [`F605`](features/F605.md) 自检（active） |
 | `etc/systemd/system/dby-selfcheck.timer` | [`F605`](features/F605.md) 自检（active） |
 | `etc/systemd/system/dby-slide-boost.service` | [`F410`](features/F410.md) 滑动提频（active） |
+| `etc/systemd/system/dby-slide-boost.service.d/10-require-n9z.conf` | [`F410`](features/F410.md) 滑动提频（active） |
 | `etc/systemd/system/dby-swapfile.service` | [`F603`](features/F603.md) swap 文件（active） |
 | `etc/systemd/system/dby-ucm-entry.service` | [`F203`](features/F203.md) UCM 音频路由（现行）（active） |
 | `etc/systemd/system/dby-usb-gadget.service` | [`F304`](features/F304.md) USB 复合设备（MTP + 串口）（active） |

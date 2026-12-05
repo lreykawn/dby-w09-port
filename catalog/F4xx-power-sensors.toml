@@ -231,12 +231,13 @@ layer = ["userspace", "unit"]
 paths = [
   "usr/local/sbin/dby-slide-boost",
   "etc/systemd/system/dby-slide-boost.service",
+  "etc/systemd/system/dby-slide-boost.service.d/10-require-n9z.conf",
 ]
 units = ["dby-slide-boost.service"]
 mechanism = "触摸驱动上报滑动帧计数（commit 978673f），服务据此在滑动期间短时抬高 CPU/GPU 下限，松手后回落。"
 usage = "自动。"
 verify = "滑动时 scaling_cur_freq 上升、停手后 1~2 s 回落。"
-pitfalls = ["与 ppd 的 profile 是两个写者，性能模式下不要叠加，否则会互相覆盖成抖动。"]
+pitfalls = ["与 ppd 的 profile 是两个写者，性能模式下不要叠加，否则会互相覆盖成抖动。", "信号源 motion_seq 由 novatek-n9z 导出，走 THP 触摸栈时该驱动不加载；drop-in 用 ConditionPathExists 在这条路径上直接不启动服务，否则 Restart=always 会两秒一次无限重启。"]
 evidence = "自研，配套内核提交 978673f"
 
 [[feature]]
