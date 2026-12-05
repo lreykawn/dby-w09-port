@@ -88,4 +88,4 @@ probes:
 	./probes/run-all.sh $(GROUP)
 
 clean:
-	rm -rf docs/features docs/INDEX.md docs/BY-PATH.md docs/ADJUDICATIONS.md
+	rm -rf docs/features docs/INDEX.md docs/BY-PATH.md

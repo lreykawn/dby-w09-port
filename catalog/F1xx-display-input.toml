@@ -47,7 +47,7 @@ usage = "亮度滑块、brightnessctl、或写 /sys/class/backlight/*/brightness
 verify = "ls /sys/class/backlight/ 有节点；写 50 与 255 屏幕亮度应明显不同。"
 pitfalls = [
   "寄存器序列是照 HarmonyOS hw_rt8555 节点重写的（与 svesnav 版差 183 行），不能直接换回上游版。",
-  "与 F405 自动亮度共用同一节点，双写者是已知争用点（见 docs/ADJUDICATIONS.md D2）。",
+  "与 F405 自动亮度共用同一节点，双写者是已知争用点。",
   "**probe 时不写亮度寄存器**（驱动头部注释：only touching it when a new level is written），所以亮度不在「重装系统后保持」的语义里：XBL 点亮面板时写的是它自己的默认值，内核又不动它，从最亮的系统重启进 U-Boot 菜单照样是暗的。菜单亮度的写入在引导层，见 F808。",
 ]
 evidence = "commit 195aa46（+168 行）；rebuild.sh 第 4 步从 linux-dby-w09-main/panel/rt8555-backlight.c 取源"

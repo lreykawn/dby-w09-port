@@ -23,8 +23,7 @@ make check && make gen
 |:--|:--|
 | `catalog/*.toml` | `docs/INDEX.md` |
 | `docs/ARCHITECTURE.md`、`VERIFICATION.md`、`TROUBLESHOOTING.md` | `docs/BY-PATH.md` |
-| `probes/*.sh` | `docs/ADJUDICATIONS.md` |
-| `tools/gen.py` | `docs/features/*.md` |
+| `probes/*.sh`、`tools/gen.py` | `docs/features/*.md` |
 | `dts/*.dts`、`dts/*.dtsi`（**改完必须 `make sums-dts`**） | `dts/SHA256SUMS`（由 `make sums-dts` 重写） |
 | `README.md`、本文件 | |
 

@@ -221,34 +221,6 @@ def by_path(features: list[dict]) -> str:
     return "\n".join(out)
 
 
-def adjudications(features: list[dict]) -> str:
-    """把 F9 的「谁取代谁」整理成一张判定表，这是排查时最费时的部分。"""
-    dead = [ft for ft in features if ft["status"] in ("deprecated", "conditional")]
-    out = [
-        "# 重复实现判定表",
-        "",
-        "同一个功能历史上做过不止一次。这张表回答**哪一个才是真的在跑**，",
-        "以及另一个为什么还在包里。判据一律是「文件/条件/服务状态」，不是印象。",
-        "",
-        "| 残留编号 | 残留实现 | 状态 | 现行实现 | 判据 |",
-        "|:--|:--|:--|:--|:--|",
-    ]
-    for ft in sorted(dead, key=lambda x: x["id"]):
-        out.append(
-            f"| [`{ft['id']}`](features/{ft['id']}.md) | {ft['name']} | {STATUSES[ft['status']]} | "
-            f"{ft['replaced_by']} | {ft['verify']} |"
-        )
-    out += [
-        "",
-        "## 两条最危险的",
-        "",
-        "- **F902**（底座两套笔实现）：与现行 F104 争同一个 hidraw，起来不报错，现象是光标乱飞。",
-        "- **F906**（bluetoothd `-P input`）：加回去笔就点不动，而 pen 服务仍显示 active。",
-        "",
-    ]
-    return "\n".join(out)
-
-
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="只校验，不写文件")
@@ -274,9 +246,8 @@ def main() -> int:
         (DOCS / "features" / f"{ft['id']}.md").write_text(feature_page(ft), encoding="utf-8")
     (DOCS / "INDEX.md").write_text(index(features), encoding="utf-8")
     (DOCS / "BY-PATH.md").write_text(by_path(features), encoding="utf-8")
-    (DOCS / "ADJUDICATIONS.md").write_text(adjudications(features), encoding="utf-8")
 
-    print(f"生成完成：{len(features)} 项 → docs/features/、INDEX.md、BY-PATH.md、ADJUDICATIONS.md")
+    print(f"生成完成：{len(features)} 项 → docs/features/、INDEX.md、BY-PATH.md")
     if warnings:
         print(f"另有 {len(warnings)} 条路径重复警告，建议逐条判定归属。")
     return 0

@@ -148,7 +148,7 @@ sudo ./probes/run-all.sh F1     # 仅 F1 组
 
 退出码 `0` 表示全部通过（允许 SKIP），`1` 表示存在 FAIL。CI（`.github/workflows/check.yml`）在每次 push 执行 `gen.py --check`，并检查生成物与 catalog 是否一致、仓库中是否混入二进制或密钥。
 
-以下文件由 `tools/gen.py` 从 catalog 生成，不手动修改：`docs/INDEX.md`、`docs/BY-PATH.md`、`docs/ADJUDICATIONS.md`、`docs/features/*.md`。
+以下文件由 `tools/gen.py` 从 catalog 生成，不手动修改：`docs/INDEX.md`、`docs/BY-PATH.md`、`docs/features/*.md`。
 
 排障时若只掌握一个路径，先查 [`docs/BY-PATH.md`](docs/BY-PATH.md)（路径到编号），再查 [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md)（现象到判据）。
 
